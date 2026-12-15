@@ -552,8 +552,8 @@ Rcpp::List cpp_tulpaRatio_sample(
     data.has_latent = true;
     data.latent_bilinear = true;
     data.latent_n_factors = Rcpp::as<int>(latent_params["n_factors"]);
-    data.latent_shared = Rcpp::as<bool>(latent_params["shared"]);
-    data.latent_loading_processes = data.latent_shared ? data.n_processes : 1;
+    const bool latent_shared = Rcpp::as<bool>(latent_params["shared"]);
+    data.latent_loading_processes = latent_shared ? data.n_processes : 1;
     data.latent_constraint = Rcpp::as<int>(latent_params["constraint"]);
     data.latent_sigma_prior_rate = Rcpp::as<double>(latent_params["sigma_prior_rate"]);
     data.latent_offdiag_sd = Rcpp::as<double>(latent_params["offdiag_sd"]);

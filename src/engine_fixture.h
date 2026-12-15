@@ -24,6 +24,7 @@ struct Fixture : tulpa::ModelData {
     tulpaRatio::lik::ResponseData response;
     tulpaRatio::RatioConfig config;
     tulpa::LikelihoodSpec spec;
+    bool latent_shared = true;
     Fixture() { processes.resize(2); sharing.init(2); }
     void bind() {
         spec = tulpaRatio::build_ratio_likelihood_spec(config);
