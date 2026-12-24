@@ -14,6 +14,8 @@ NULL
 #'   original data.
 #' @param type Scale for ratio: "response" (default), "log", or "logit".
 #' @param by Optional grouping variable name to aggregate ratios by group.
+#'   Observations with a missing value of it form a group of their own,
+#'   labelled `NA`.
 #' @param summary Logical; if TRUE, return summary statistics instead
 #'   of full posterior draws.
 #' @param probs Quantiles to compute if `summary = TRUE`.
@@ -138,14 +140,17 @@ ratio.ratiod_fit <- function(object, newdata = NULL, type = c("response", "log",
 #' @param data Original data frame
 #' @param by Grouping variable name
 #'
-#' @return Matrix with columns for each group level
+#' @return Matrix with one column per distinct value of the grouping variable,
+#'   `NA` included when it occurs
 #' @keywords internal
 aggregate_by_group <- function(draws, data, by) {
   if (!(by %in% names(data))) {
     stop(sprintf("Grouping variable '%s' not found in data", by), call. = FALSE)
   }
 
-  groups <- unique(data[[by]])
+  values <- data[[by]]
+  groups <- unique(values)
+  group_of <- match(values, groups)
   n_groups <- length(groups)
   n_draws <- nrow(draws)
 
@@ -154,7 +159,7 @@ aggregate_by_group <- function(draws, data, by) {
   colnames(result) <- paste0("ratio[", groups, "]")
 
   for (g in seq_along(groups)) {
-    idx <- which(data[[by]] == groups[g])
+    idx <- which(group_of == g)
     if (length(idx) == 1) {
       result[, g] <- draws[, idx]
     } else {

@@ -14,7 +14,8 @@ aggregate_by_group(draws, data, by)
 \item{by}{Grouping variable name}
 }
 \value{
-Matrix with columns for each group level
+Matrix with one column per distinct value of the grouping variable,
+\code{NA} included when it occurs
 }
 \description{
 Aggregate ratio draws by grouping variable

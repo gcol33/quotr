@@ -397,3 +397,20 @@ test_that("the varying-coefficient summary takes a single probability", {
   expect_equal(out$q50, c(apply(draws[, , 1], 2, median),
                           apply(draws[, , 2], 2, median)))
 })
+
+test_that("observations with a missing group form a group of their own", {
+  fit <- make_mock_ratio_fit()
+  fit$data$site[c(2, 7)] <- NA
+
+  grouped <- ratio(fit, by = "site")
+  expect_setequal(colnames(grouped$draws),
+                  paste0("ratio[", c(1:4, NA), "]"))
+  expect_equal(grouped$draws[, "ratio[NA]"],
+               exp(rowMeans(log(fit$ratio_draws[, c(2, 7)]))))
+  expect_false(anyNA(summary(grouped)[c("mean", "sd")]))
+
+  # One observation with a missing group
+  fit$data$site <- c(NA, rep("a", nrow(fit$data) - 1))
+  grouped <- ratio(fit, by = "site")
+  expect_equal(grouped$draws[, "ratio[NA]"], fit$ratio_draws[, 1])
+})

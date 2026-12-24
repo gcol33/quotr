@@ -31,7 +31,9 @@ original data.}
 
 \item{type}{Scale for ratio: "response" (default), "log", or "logit".}
 
-\item{by}{Optional grouping variable name to aggregate ratios by group.}
+\item{by}{Optional grouping variable name to aggregate ratios by group.
+Observations with a missing value of it form a group of their own,
+labelled \code{NA}.}
 
 \item{summary}{Logical; if TRUE, return summary statistics instead
 of full posterior draws.}
