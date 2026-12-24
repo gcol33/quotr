@@ -1,5 +1,33 @@
 # tulpaRatio 1.7.3
 
+* `fitted()`, `predict()`, `ratio(summary = TRUE)` and the `summary()` of
+  temporal, TVC and SVC posteriors return one quantile column when `probs`
+  holds a single probability. They returned one column per observation, each
+  row holding every observation's quantile.
+* A random-effect term written `(x - 1 | g)` or `(-1 + x | g)` has no random
+  intercept, as `(0 + x | g)` already had. Both forms added one.
+* `tratio()` stops with the variables concerned when a response, a predictor,
+  a random-slope covariate, a grouping variable or an inflation predictor has
+  a missing or non-finite value, and when `data` has no rows. A missing
+  response or predictor ended in "non-finite log density at the initial
+  position", a missing grouping value was fitted without a message, and a
+  missing random-slope or inflation covariate dropped its row from that design
+  alone, which shifted the rows below it.
+* `ratiod_average(newdata = )` predicts at the new data; it stopped on an
+  argument error.
+* `summary()` of a sampler fit lists the parameters in the order of the
+  draws. With ten or more coefficients on an arm they were sorted as text, the
+  denominator before the numerator and `[10]` before `[2]`.
+* `posterior_predict()` of a hurdle fit draws the positive counts from the
+  upper tail, so a mean below about 1e-16 gives a count of 1 where it gave
+  `Inf`.
+* `coef()` of data simulated by `sim_ratiod()` or `sim_ratiod_sbc()` under a
+  family without a denominator process (binomial, beta-binomial, a fixed
+  exposure) holds the numerator coefficients only.
+* `predict(coords.0 = )` names a missing or infinite coordinate; it reported
+  a singular neighbour block.
+* `prior_normal()` refuses a mean that is missing, infinite or not a single
+  number.
 * Kriging a GP field onto a location that coincides with a training location
   returns the field's own draw there. The jittered neighbour solve moved the
   value by up to about 0.1% on a 25-location fit, more as the range grows.
