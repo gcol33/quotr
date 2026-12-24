@@ -130,3 +130,42 @@ test_that("the validator is a no-op without a family object", {
   spec <- ratiod_formula(count | total ~ x, data = df)
   expect_silent(validate_ratio_responses(spec, "not a family"))
 })
+
+test_that("a missing value is refused at the front door, by variable", {
+  set.seed(1)
+  n <- 30
+  df <- data.frame(count = rpois(n, 20), effort = rgamma(n, 10, 1),
+                   total = 60L, x = rnorm(n),
+                   g = sample(letters[1:4], n, replace = TRUE))
+  fit <- function(data, formula = count | effort ~ x + (1 | g),
+                  family = ratiod_poisson_gamma()) {
+    tratio(formula, data = data, family = family,
+           control = list(iter = 50, chains = 1, seed = 1, verbose = FALSE))
+  }
+  with_na <- function(column, value = NA) {
+    out <- df
+    out[[column]][3] <- value
+    out
+  }
+
+  expect_error(fit(with_na("x")), "numerator predictor `x` \\(1\\)")
+  expect_error(fit(with_na("x", Inf)), "predictor `x`")
+  expect_error(fit(with_na("count")), "numerator response `count` \\(1\\)")
+  expect_error(fit(with_na("effort")), "denominator response `effort` \\(1\\)")
+  expect_error(fit(with_na("g")), "grouping variable `g` \\(1\\)")
+  expect_error(fit(with_na("x"), count | effort ~ 1 + (x | g)),
+               "random slope `x` over `g`")
+  expect_error(fit(with_na("total"), count | total ~ x, ratiod_binomial()),
+               "denominator response `total`")
+  expect_error(fit(df[0, ]), "no rows")
+
+  # A fixed denominator has no predictors of its own to check
+  parsed <- ratiod_formula(count | total ~ x, formula_denom = ~ effort,
+                           data = with_na("effort"))
+  expect_no_error(validate_complete_inputs(parsed, ratiod_binomial()))
+  expect_error(validate_complete_inputs(parsed, ratiod_negbin_negbin()),
+               "denominator predictor `effort`")
+  expect_no_error(validate_complete_inputs(
+    ratiod_formula(count | effort ~ x + (1 | g), data = df),
+    ratiod_poisson_gamma()))
+})

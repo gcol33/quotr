@@ -348,3 +348,19 @@ test_that("prepare_zi_for_hmc auto-detects the specific ZI string from a family"
   expect_equal(zi_info$p_zi, 1L)
   expect_equal(zi_info$p_oi, 1L)
 })
+
+test_that("an inflation design keeps every row and a missing predictor is refused", {
+  df <- data.frame(x = c(NA, 2:10), y = 10:1)
+  X <- build_zi_design_matrix(~ x, df, nrow(df), "_zi")
+  expect_equal(nrow(X), nrow(df))
+  expect_equal(unname(X[-1, "x"]), df$x[-1])
+
+  zi <- family_inflation_spec(ratiod_zi_poisson(denom_family = "negbin",
+                                                zi_formula = ~ x))
+  expect_error(validate_zi(zi, df), "missing values: x")
+  expect_s3_class(validate_zi(zi, transform(df, x = 1:10)), "ratiod_zi")
+
+  zoib <- family_inflation_spec(ratiod_zoi_binomial(zi_formula = ~ y,
+                                                    oi_formula = ~ x))
+  expect_error(validate_zi(zoib, df), "one-inflation formula variables have missing values: x")
+})

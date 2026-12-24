@@ -101,3 +101,60 @@ validate_ratio_responses <- function(formula, family) {
 
   invisible(NULL)
 }
+
+
+#' Refuse missing and non-finite values in what a fit reads
+#'
+#' The parser keeps every row of `data` so the responses, the design matrices
+#' and the grouping indices stay aligned, which leaves a missing value in
+#' place. A sampler given one has no finite log density to start from, and a
+#' missing grouping value is no group at all, so the fit stops here and names
+#' the variables instead.
+#'
+#' @param formula A parsed `ratiod_formula`
+#' @param family A `ratiod_family`
+#' @return `NULL`, invisibly; called for the error it may raise
+#' @keywords internal
+validate_complete_inputs <- function(formula, family) {
+  if (!inherits(family, "ratiod_family")) return(invisible(NULL))
+
+  bad <- character(0)
+  note <- function(n_bad, what) {
+    if (n_bad > 0L) bad <<- c(bad, sprintf("%s (%d)", what, n_bad))
+  }
+  check_arm <- function(arm, name, modelled) {
+    y <- arm$response
+    note(sum(if (is.numeric(y)) !is.finite(y) else is.na(y)),
+         sprintf("%s response `%s`", name, arm$response_var))
+    if (!modelled) return(invisible(NULL))
+    X <- arm$X
+    for (j in which(colSums(!is.finite(X)) > 0)) {
+      note(sum(!is.finite(X[, j])),
+           sprintf("%s predictor `%s`", name, colnames(X)[j]))
+    }
+    for (term in arm$random_effects) {
+      note(sum(is.na(term$group)),
+           sprintf("%s grouping variable `%s`", name, term$group_var))
+      Z <- term$slope_matrix
+      if (!is.null(Z)) {
+        for (j in which(colSums(!is.finite(Z)) > 0)) {
+          note(sum(!is.finite(Z[, j])),
+               sprintf("%s random slope `%s` over `%s`", name, colnames(Z)[j],
+                       term$group_var))
+        }
+      }
+    }
+    invisible(NULL)
+  }
+
+  check_arm(formula$numerator, "numerator", TRUE)
+  check_arm(formula$denominator, "denominator",
+            !identical(family$denominator$distribution, "fixed"))
+
+  if (length(bad)) {
+    stop("Missing or non-finite values are not supported. Rows affected, by ",
+         "variable: ", paste(unique(bad), collapse = "; "),
+         ". Remove or impute those rows before fitting.", call. = FALSE)
+  }
+  invisible(NULL)
+}

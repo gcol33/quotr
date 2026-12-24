@@ -91,23 +91,27 @@ validate_zi <- function(zi, data = NULL) {
     stop("Unknown ZI type: ", zi$type, call. = FALSE)
   }
 
-  # Validate formula variables exist in data
-  if (!is.null(zi$formula) && !is.null(data)) {
-    formula_vars <- all.vars(zi$formula)
+  # Validate formula variables exist in data and are complete: the design
+  # keeps every row, and a missing value has no place in it
+  check_vars <- function(formula, label) {
+    formula_vars <- all.vars(formula)
     missing_vars <- setdiff(formula_vars, names(data))
     if (length(missing_vars) > 0) {
-      stop("ZI formula contains variables not in data: ",
+      stop(label, " formula contains variables not in data: ",
            paste(missing_vars, collapse = ", "), call. = FALSE)
+    }
+    incomplete <- formula_vars[vapply(formula_vars, function(v) anyNA(data[[v]]),
+                                      logical(1))]
+    if (length(incomplete) > 0) {
+      stop(label, " formula variables have missing values: ",
+           paste(incomplete, collapse = ", "),
+           ". Remove or impute those rows before fitting.", call. = FALSE)
     }
   }
+  if (!is.null(zi$formula) && !is.null(data)) check_vars(zi$formula, "ZI")
 
   if (identical(zi$type, "zoib") && !is.null(zi$oi_formula) && !is.null(data)) {
-    formula_vars <- all.vars(zi$oi_formula)
-    missing_vars <- setdiff(formula_vars, names(data))
-    if (length(missing_vars) > 0) {
-      stop("ZOIB one-inflation formula contains variables not in data: ",
-           paste(missing_vars, collapse = ", "), call. = FALSE)
-    }
+    check_vars(zi$oi_formula, "ZOIB one-inflation")
   }
 
   zi
@@ -121,7 +125,9 @@ build_zi_design_matrix <- function(formula, data, N, suffix) {
     X <- matrix(1, nrow = N, ncol = 1)
     colnames(X) <- paste0("(Intercept)", suffix)
   } else {
-    X <- model.matrix(formula, data = data)
+    # Every row is kept, so the design stays aligned with the rows of `data`
+    X <- model.matrix(formula, data = model.frame(formula, data = data,
+                                                  na.action = na.pass))
   }
   X
 }
