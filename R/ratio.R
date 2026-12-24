@@ -176,7 +176,7 @@ summary.ratiod_ratio <- function(object, probs = c(0.025, 0.5, 0.975), ...) {
   summaries <- data.frame(
     mean = colMeans(draws),
     sd = apply(draws, 2, sd),
-    t(apply(draws, 2, quantile, probs = probs))
+    draw_quantiles(draws, probs)
   )
 
   # Clean up column names for quantiles
@@ -465,7 +465,7 @@ fitted.ratiod_fit <- function(object, component = c("all", "numerator", "denomin
         component = comp_name,
         mean = colMeans(draws),
         sd = apply(draws, 2, sd),
-        t(apply(draws, 2, quantile, probs = probs))
+        draw_quantiles(draws, probs)
       )
       names(summaries)[5:ncol(summaries)] <- paste0("q", probs * 100)
       rownames(summaries) <- NULL
@@ -740,7 +740,7 @@ predict.ratiod_fit <- function(object, newdata, type = c("response", "link"),
         component = comp_name,
         mean = colMeans(draws),
         sd = apply(draws, 2, sd),
-        t(apply(draws, 2, quantile, probs = probs))
+        draw_quantiles(draws, probs)
       )
       names(summaries)[5:ncol(summaries)] <- paste0("q", probs * 100)
       rownames(summaries) <- NULL

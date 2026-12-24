@@ -2087,7 +2087,7 @@ summary.ratiod_temporal_posterior <- function(object, probs = c(0.025, 0.5, 0.97
           object$time_levels else seq_len(n_times),
         mean = colMeans(draws),
         sd = apply(draws, 2, sd),
-        t(apply(draws, 2, quantile, probs = probs))
+        draw_quantiles(draws, probs)
       )
       names(summaries)[6:ncol(summaries)] <- paste0("q", probs * 100)
       rownames(summaries) <- NULL
@@ -2105,7 +2105,7 @@ summary.ratiod_temporal_posterior <- function(object, probs = c(0.025, 0.5, 0.97
       time = if (!is.null(object$time_levels)) object$time_levels else seq_len(n_times),
       mean = colMeans(draws),
       sd = apply(draws, 2, sd),
-      t(apply(draws, 2, quantile, probs = probs))
+      draw_quantiles(draws, probs)
     )
     names(result)[5:ncol(result)] <- paste0("q", probs * 100)
     rownames(result) <- NULL

@@ -366,3 +366,34 @@ test_that("draw accessors preserve the draw contract", {
   skip_on_cran()
   expect_draw_accessors(make_mock_ratio_fit())
 })
+
+test_that("a single probability gives one quantile per row", {
+  fit <- make_mock_ratio_fit()
+  draws <- fit$ratio_draws
+
+  q <- draw_quantiles(draws, 0.5)
+  expect_equal(dim(q), c(ncol(draws), 1L))
+  expect_equal(q[, 1], unname(apply(draws, 2, median)))
+  expect_equal(draw_quantiles(draws, c(0.1, 0.9)),
+               unname(t(apply(draws, 2, quantile, probs = c(0.1, 0.9)))))
+  expect_equal(dim(draw_quantiles(draws[, 1, drop = FALSE], c(0.1, 0.9))),
+               c(1L, 2L))
+
+  summ <- ratio(fit, summary = TRUE, probs = 0.5)
+  expect_named(summ, c("obs", "mean", "sd", "q50"))
+  expect_equal(summ$q50, unname(apply(draws, 2, median)))
+
+  by_site <- ratio(fit, by = "site", summary = TRUE, probs = 0.5)
+  expect_named(by_site, c("group", "mean", "sd", "q50"))
+  expect_equal(by_site$group, as.character(unique(fit$data$site)))
+})
+
+test_that("the varying-coefficient summary takes a single probability", {
+  set.seed(3)
+  draws <- array(rnorm(50 * 4 * 2), c(50, 4, 2))
+  ids <- list(data.frame(loc = 1:4), data.frame(loc = 1:4))
+  out <- varying_coef_summary(draws, ids, probs = 0.5)
+  expect_named(out, c("loc", "mean", "sd", "q50"))
+  expect_equal(out$q50, c(apply(draws[, , 1], 2, median),
+                          apply(draws[, , 2], 2, median)))
+})

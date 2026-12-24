@@ -54,10 +54,23 @@ print_stochastic_fit <- function(x, title, digits, epsilon = FALSE) {
   parameters = colnames(x$draws))
 }
 
+#' Column quantiles of a draws matrix
+#'
+#' @param draws Matrix with one row per draw.
+#' @param probs Probabilities, one or more.
+#' @return Matrix with one row per column of `draws` and one column per
+#'   probability, whatever the number of either.
+#' @keywords internal
+#' @noRd
+draw_quantiles <- function(draws, probs) {
+  q <- apply(draws, 2, stats::quantile, probs = probs, names = FALSE)
+  t(matrix(q, nrow = length(probs), ncol = ncol(draws)))
+}
+
 varying_coef_summary <- function(draws, id_cols, probs) {
   results <- lapply(seq_len(dim(draws)[3]), function(j) {
     term_draws <- draws[, , j]
-    quantiles <- t(apply(term_draws, 2, quantile, probs = probs))
+    quantiles <- draw_quantiles(term_draws, probs)
     summaries <- data.frame(id_cols[[j]], mean = colMeans(term_draws),
                             sd = apply(term_draws, 2, sd), quantiles)
     quantile_cols <- seq.int(ncol(id_cols[[j]]) + 3L, ncol(summaries))
