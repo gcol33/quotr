@@ -506,15 +506,16 @@ extract_random_effects <- function(rhs_text, data) {
     lhs_terms <- split_re_lhs_terms(lhs)
 
     # Determine if intercept is present
-    # Following lme4 convention: intercept is included by default UNLESS "0" is explicitly specified
+    # Following lme4 convention: intercept is included by default UNLESS it is explicitly removed
     # - (1 | g) -> intercept only
     # - (x | g) -> intercept AND slope (implicit 1)
     # - (1 + x | g) -> intercept AND slope (explicit 1)
-    # - (0 + x | g) -> slope only (explicit 0 suppresses intercept)
-    has_intercept <- !("0" %in% lhs_terms)
+    # - (0 + x | g), (-1 + x | g), (x - 1 | g) -> slope only
+    has_intercept <- attr(stats::terms(stats::as.formula(paste("~", lhs))),
+                          "intercept") == 1L
 
-    # Extract slope terms (everything that isn't "1" or "0")
-    slope_terms <- lhs_terms[!lhs_terms %in% c("1", "0")]
+    # Extract slope terms (everything that isn't "1", "0" or "-1")
+    slope_terms <- lhs_terms[!lhs_terms %in% c("1", "0", "-1")]
 
     slope_vars_raw <- NULL
     slope_vars <- NULL
@@ -654,8 +655,11 @@ expand_re_slopes <- function(slope_terms, data, include_intercept = FALSE) {
   # - poly(x, 2) -> poly.1, poly.2
   # - I(x^2) -> I(x^2)
   # - Factors -> dummy variables
+  # Every row is kept, a missing covariate included, so the slopes stay
+  # aligned with the rows of `data`
   tryCatch({
-    slope_matrix <- model.matrix(slope_formula, data = data)
+    slope_frame <- model.frame(slope_formula, data = data, na.action = na.pass)
+    slope_matrix <- model.matrix(slope_formula, data = slope_frame)
 
     # Get column names (these are the expanded slope variable names)
     slope_vars <- colnames(slope_matrix)

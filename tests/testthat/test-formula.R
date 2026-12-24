@@ -263,3 +263,49 @@ test_that("ratiod_formula parses random effects", {
   formula <- ratiod_formula(count | total ~ x + (1 | site), data = df)
   expect_true(length(formula$numerator$random_effects) > 0)
 })
+
+test_that("a random-effect term drops its intercept the three ways a formula can", {
+  set.seed(1)
+  df <- data.frame(
+    count = rpois(20, 10),
+    total = rpois(20, 100) + 10,
+    x = rnorm(20),
+    site = factor(rep(1:5, each = 4))
+  )
+  term <- function(f) ratiod_formula(f, data = df)$numerator$random_effects[[1]]
+
+  for (f in list(count | total ~ x + (0 + x | site),
+                 count | total ~ x + (-1 + x | site),
+                 count | total ~ x + (x - 1 | site))) {
+    re <- term(f)
+    expect_false(re$has_intercept)
+    expect_identical(re$slope_vars, "x")
+    expect_equal(unname(re$slope_matrix[, 1]), df$x)
+  }
+  for (f in list(count | total ~ x + (x | site),
+                 count | total ~ x + (1 + x | site))) {
+    re <- term(f)
+    expect_true(re$has_intercept)
+    expect_identical(re$slope_vars, "x")
+  }
+  re <- term(count | total ~ x + (1 | site))
+  expect_true(re$has_intercept)
+  expect_null(re$slope_vars)
+})
+
+test_that("a random-slope design keeps every row of the data", {
+  df <- data.frame(
+    count = rpois(20, 10),
+    total = rpois(20, 100) + 10,
+    x = c(NA, seq_len(19)),
+    site = factor(rep(1:5, each = 4))
+  )
+  expanded <- expand_re_slopes("x", df)
+  expect_equal(nrow(expanded$slope_matrix), nrow(df))
+  expect_equal(unname(expanded$slope_matrix[, "x"]), df$x)
+
+  re <- ratiod_formula(count | total ~ 1 + (x | site),
+                       data = df)$numerator$random_effects[[1]]
+  expect_equal(nrow(re$slope_matrix), nrow(df))
+  expect_equal(unname(re$slope_matrix[-1, 1]), df$x[-1])
+})
