@@ -3,7 +3,7 @@ test_that("scalar guards share values and finite autodiff derivatives", {
     list('exp',710,exp(700),exp(700)),
     list('exp',-710,exp(-700),exp(-700)),
     list('log',0,-1e10,0), list('log',-1,-1e10,0),
-    list('log',1e-20,log(1e-20),1/1e-15),
+    list('log',1e-20,log(1e-20),1/1e-20),
     list('sqrt',0,0,0), list('sqrt',-1,0,0),
     list('pow',0,0,0), list('pow_dual',0,0,0), list('expm1',1e-16,expm1(1e-16),exp(1e-16)),
     list('lift',0,3,7))
