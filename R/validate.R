@@ -788,8 +788,8 @@ get_predictions <- function(model, newdata, type, summary) {
 
   if (!is.null(newdata)) {
     # Use predict method for new data
-    pred <- predict(model, newdata = newdata, type = type, summary = FALSE)
-    return(pred)
+    pred <- predict(model, newdata = newdata, component = type, summary = FALSE)
+    return(pred[[type]])
   }
 
   # Matrix-draw backends (hmc, ess, sghmc, vi): reconstruct fitted draws from

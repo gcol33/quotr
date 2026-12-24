@@ -105,3 +105,32 @@ test_that("averaged model printing reports table truncation", {
   output <- capture.output(print(fit))
   expect_true(any(grepl("more", output)))
 })
+
+test_that("model averaging predicts at new data", {
+  skip_on_cran()
+  set.seed(1)
+  n <- 40
+  df <- data.frame(count = rpois(n, 20), effort = rgamma(n, 10, 1), x = rnorm(n))
+  control <- list(iter = 100, chains = 1, seed = 1)
+  fit1 <- tratio(count | effort ~ x, data = df, family = ratiod_poisson_gamma(),
+                 control = control)
+  fit0 <- tratio(count | effort ~ 1, data = df, family = ratiod_poisson_gamma(),
+                 control = control)
+  new_df <- data.frame(x = c(-1, 0, 1))
+
+  for (type in c("ratio", "numerator", "denominator")) {
+    one <- get_predictions(fit1, newdata = new_df, type = type, summary = FALSE)
+    expect_true(is.matrix(one))
+    expect_equal(one, predict(fit1, newdata = new_df, component = type,
+                              summary = FALSE)[[type]])
+  }
+
+  avg <- suppressWarnings(ratiod_average(fit0, fit1, newdata = new_df))
+  expect_s3_class(avg, "ratiod_average")
+  expect_equal(nrow(avg$predictions), nrow(new_df))
+  expect_true(all(is.finite(avg$predictions$mean)))
+
+  draws <- suppressWarnings(
+    ratiod_average(fit0, fit1, newdata = new_df, summary = FALSE))$predictions
+  expect_equal(dim(draws), c(nrow(fit1$draws), nrow(new_df)))
+})
