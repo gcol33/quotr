@@ -8,11 +8,7 @@
 # place otherwise.
 
 .tratio_scalar <- function(x, nm, pred, what) {
-  if (length(x) != 1L || is.na(x) || !pred(x)) {
-    stop(sprintf("control$%s must be %s, got %s.", nm, what,
-                 paste(deparse(x), collapse = " ")), call. = FALSE)
-  }
-  x
+  check_scalar(x, paste0("control$", nm), pred, what)
 }
 
 .tratio_count <- function(x, nm) {

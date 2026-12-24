@@ -63,7 +63,9 @@ summary of one.}
 
 \item{object}{A ratiod_fit object}
 
-\item{probs}{Probability mass for credible intervals (default 0.95)}
+\item{probs}{Probability mass of the central credible interval, one number
+between 0 and 1 (default 0.95). \code{\link[=draws_interval]{draws_interval()}} reports several
+intervals at once.}
 
 \item{conf.int}{Include central posterior intervals in the tidy table.}
 

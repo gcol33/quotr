@@ -15,6 +15,30 @@
 #' @noRd
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
+#' Check a scalar argument
+#'
+#' @param x Value given.
+#' @param label How the error message names the argument.
+#' @param pred Predicate a valid value satisfies.
+#' @param what Description of a valid value.
+#' @return `x`, invisibly; an error when it is not a single valid value.
+#' @keywords internal
+#' @noRd
+check_scalar <- function(x, label, pred, what) {
+  if (length(x) != 1L || is.na(x) || !pred(x)) {
+    stop(sprintf("%s must be %s, got %s.", label, what,
+                 paste(deparse(x), collapse = " ")), call. = FALSE)
+  }
+  invisible(x)
+}
+
+check_interval_mass <- function(x, arg) {
+  check_scalar(x, paste0("`", arg, "`"),
+               function(v) is.numeric(v) && v > 0 && v < 1,
+               paste("one probability between 0 and 1, the mass of the",
+                     "credible interval"))
+}
+
 cat_title <- function(title, blank = TRUE) {
   cat(title, "\n", strrep("=", nchar(title, type = "width")),
       if (blank) "\n\n" else "\n", sep = "")

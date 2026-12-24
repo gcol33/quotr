@@ -633,13 +633,16 @@ print.ratiod_fit <- function(x, ...) {
 #'   backend subclasses `ratiod_vi`, `ratiod_sghmc` and `ratiod_sgld`, or the
 #'   summary of one.
 #' @param digits Number of significant digits to print (default 3).
-#' @param probs Probability mass for credible intervals (default 0.95)
+#' @param probs Probability mass of the central credible interval, one number
+#'   between 0 and 1 (default 0.95). [draws_interval()] reports several
+#'   intervals at once.
 #' @param ... Ignored
 #' @return `summary()`: a `summary.ratiod_fit` object. `coef()`: a named
 #'   vector, numerator coefficients prefixed `num:` and denominator ones
 #'   `denom:`. `vcov()`: the matching covariance matrix.
 #' @export
 summary.ratiod_fit <- function(object, probs = 0.95, ...) {
+  check_interval_mass(probs, "probs")
   backend <- object$backend %||% "unknown"
 
   # Calculate quantile probabilities
@@ -816,6 +819,7 @@ vcov.ratiod_fit <- function(object, ...) {
 #' @param level Probability of the central posterior interval.
 #' @export
 confint.ratiod_fit <- function(object, parm, level = 0.95, ...) {
+  check_interval_mass(level, "level")
   draws <- fixed_effect_draws(object)
   if (!missing(parm)) draws <- draws[, parm, drop = FALSE]
   a <- (1 - level) / 2

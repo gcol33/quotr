@@ -423,3 +423,13 @@ test_that("ratio_contrast names a grouping variable without two levels", {
   fit$data$region <- NA
   expect_error(ratio_contrast(fit, ~ region), "`region` has none")
 })
+
+test_that("summary() and confint() take one interval mass", {
+  fit <- make_mock_ratio_fit()
+  for (bad in list(c(0.5, 0.9), c(0.025, 0.5, 0.975), 0, 1, 95, NA_real_,
+                   "0.9", numeric(0))) {
+    expect_error(summary(fit, probs = bad), "`probs` must be one probability")
+    expect_error(confint(fit, level = bad), "`level` must be one probability")
+  }
+  expect_identical(summary(fit, probs = 0.5)$ci_names, c("25%", "50%", "75%"))
+})
