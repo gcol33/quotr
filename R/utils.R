@@ -98,9 +98,21 @@ draw_quantiles <- function(draws, probs) {
   t(matrix(q, nrow = length(probs), ncol = ncol(draws)))
 }
 
+#' Draws of one term of a varying-coefficient posterior
+#'
+#' @param draws Array of draws by locations (or times) by terms.
+#' @param j Index of the term.
+#' @return Matrix with one row per draw and one column per location, whatever
+#'   the number of either.
+#' @keywords internal
+#' @noRd
+varying_coef_draws <- function(draws, j) {
+  matrix(draws[, , j], nrow = dim(draws)[1], ncol = dim(draws)[2])
+}
+
 varying_coef_summary <- function(draws, id_cols, probs) {
   results <- lapply(seq_len(dim(draws)[3]), function(j) {
-    term_draws <- draws[, , j]
+    term_draws <- varying_coef_draws(draws, j)
     quantiles <- draw_quantiles(term_draws, probs)
     summaries <- data.frame(id_cols[[j]], mean = colMeans(term_draws),
                             sd = apply(term_draws, 2, sd), quantiles)

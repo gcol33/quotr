@@ -433,3 +433,23 @@ test_that("summary() and confint() take one interval mass", {
   }
   expect_identical(summary(fit, probs = 0.5)$ci_names, c("25%", "50%", "75%"))
 })
+
+test_that("a varying-coefficient posterior with one location or one draw is summarised and plotted", {
+  skip_if_not_installed("ggplot2")
+  posterior <- function(n_draws, n_at, class) {
+    set.seed(4)
+    structure(list(draws = array(rnorm(n_draws * n_at * 2), c(n_draws, n_at, 2)),
+                   term_names = c("a", "b"), n_obs = n_at, n_times = n_at,
+                   n_draws = n_draws, coords = cbind(seq_len(n_at), seq_len(n_at)),
+                   time_levels = seq_len(n_at)), class = class)
+  }
+  value <- c(ratiod_svc_posterior = "value", ratiod_tvc_posterior = "mean")
+  for (class in names(value)) {
+    for (size in list(c(20, 1), c(1, 4))) {
+      object <- posterior(size[1], size[2], class)
+      means <- apply(object$draws, c(2, 3), mean)
+      expect_equal(summary(object)$mean, c(means))
+      expect_equal(plot(object, term = "b")$data[[value[[class]]]], means[, 2])
+    }
+  }
+})

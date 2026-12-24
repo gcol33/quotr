@@ -1737,7 +1737,7 @@ plot.ratiod_tvc_posterior <- function(x, term = 1, type = c("ribbon", "line"), .
   term_idx <- varying_coef_term(x, term)
 
   term_name <- x$term_names[term_idx]
-  draws <- x$draws[, , term_idx]
+  draws <- varying_coef_draws(x$draws, term_idx)
 
   n_times <- x$n_times
   times <- as.numeric(x$time_levels)

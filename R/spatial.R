@@ -2014,7 +2014,7 @@ plot.ratiod_svc_posterior <- function(x, term = 1, type = "mean", ...) {
   term_idx <- varying_coef_term(x, term)
 
   term_name <- x$term_names[term_idx]
-  draws <- x$draws[, , term_idx]
+  draws <- varying_coef_draws(x$draws, term_idx)
 
   # Compute summary to plot
   if (type == "mean") {
