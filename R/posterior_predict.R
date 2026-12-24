@@ -135,17 +135,19 @@ inflation_base_distribution <- function(zi_type) {
 pp_inflate <- function(zi_type, y, mu, disp, trials, pi_zi, pi_oi) {
   N <- length(y)
   base <- inflation_base_distribution(zi_type)
-  cdf <- function(q) switch(base,
-    poisson = stats::ppois(q, mu),
-    neg_binomial_2 = stats::pnbinom(q, size = disp, mu = mu),
-    binomial = stats::pbinom(q, trials, mu))
+  # Upper tails: where nearly all the mass sits at or below `lo` (a small
+  # mean under a zero hurdle), 1 - cdf(lo) keeps its digits and cdf(lo) is 1.
+  survival <- function(q) switch(base,
+    poisson = stats::ppois(q, mu, lower.tail = FALSE),
+    neg_binomial_2 = stats::pnbinom(q, size = disp, mu = mu, lower.tail = FALSE),
+    binomial = stats::pbinom(q, trials, mu, lower.tail = FALSE))
   quant <- function(u) switch(base,
-    poisson = stats::qpois(u, mu),
-    neg_binomial_2 = stats::qnbinom(u, size = disp, mu = mu),
-    binomial = stats::qbinom(u, trials, mu))
+    poisson = stats::qpois(u, mu, lower.tail = FALSE),
+    neg_binomial_2 = stats::qnbinom(u, size = disp, mu = mu, lower.tail = FALSE),
+    binomial = stats::qbinom(u, trials, mu, lower.tail = FALSE))
   between <- function(lo, hi) {
-    a <- cdf(lo)
-    quant(a + stats::runif(N) * (cdf(hi) - a))
+    b <- survival(hi)
+    quant(b + stats::runif(N) * (survival(lo) - b))
   }
   switch(
     zi_type,

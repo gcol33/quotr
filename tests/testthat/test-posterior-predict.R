@@ -109,3 +109,36 @@ test_that("the tidy-draws verbs are this package's own names", {
   expect_false(exists("gather_draws", envir = asNamespace("tulpaRatio")))
   expect_false(exists("point_interval", envir = asNamespace("tulpaRatio")))
 })
+
+test_that("a hurdle replicate is a positive count at any mean", {
+  set.seed(1)
+  N <- 2000L
+  for (mu in c(1e-18, 1e-9, 0.3, 4)) {
+    y <- pp_inflate("hurdle_poisson", numeric(N), rep(mu, N), NA_real_, NULL,
+                    rep(1, N), NULL)
+    expect_true(all(is.finite(y)))
+    expect_true(all(y >= 1))
+  }
+  y <- pp_inflate("hurdle_poisson", numeric(N), rep(1e-18, N), NA_real_, NULL,
+                  rep(1, N), NULL)
+  expect_true(all(y == 1))
+
+  # The zero-truncated distribution, against its mass function
+  N <- 50000L
+  y <- pp_inflate("hurdle_poisson", numeric(N), rep(1.5, N), NA_real_, NULL,
+                  rep(1, N), NULL)
+  expected <- dpois(1:6, 1.5) / ppois(0, 1.5, lower.tail = FALSE)
+  expect_equal(tabulate(y, 6) / N, expected, tolerance = 0.05)
+
+  y <- pp_inflate("hurdle_negbin", numeric(N), rep(2, N), 1.5, NULL,
+                  rep(1, N), NULL)
+  expected <- dnbinom(1:6, size = 1.5, mu = 2) /
+    pnbinom(0, size = 1.5, mu = 2, lower.tail = FALSE)
+  expect_equal(tabulate(y, 6) / N, expected, tolerance = 0.05)
+
+  y <- pp_inflate("hurdle_binomial", numeric(N), rep(0.3, N), NA_real_,
+                  rep(6L, N), rep(1, N), NULL)
+  expect_true(all(y >= 1 & y <= 6))
+  expected <- dbinom(1:6, 6, 0.3) / pbinom(0, 6, 0.3, lower.tail = FALSE)
+  expect_equal(tabulate(y, 6) / N, expected, tolerance = 0.05)
+})
