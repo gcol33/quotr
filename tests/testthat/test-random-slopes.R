@@ -14,7 +14,7 @@ test_that("formula parsing detects correlated vs uncorrelated slopes", {
   )
 
   # Test correlated slope parsing (single bar)
-  re1 <- tulpaRatio:::extract_random_effects("(1 + x | site)", df)
+  re1 <- tulpaRatio:::extract_random_effects(quote((1 + x | site)), df)
   expect_length(re1, 1)
   expect_equal(re1[[1]]$group_var, "site")
   expect_true(re1[[1]]$has_intercept)
@@ -22,7 +22,7 @@ test_that("formula parsing detects correlated vs uncorrelated slopes", {
   expect_true(isTRUE(re1[[1]]$correlated))
 
   # Test uncorrelated slope parsing (double bar)
-  re2 <- tulpaRatio:::extract_random_effects("(1 + x || site)", df)
+  re2 <- tulpaRatio:::extract_random_effects(quote((1 + x || site)), df)
   expect_length(re2, 1)
   expect_equal(re2[[1]]$group_var, "site")
   expect_true(re2[[1]]$has_intercept)
@@ -30,13 +30,13 @@ test_that("formula parsing detects correlated vs uncorrelated slopes", {
   expect_false(isTRUE(re2[[1]]$correlated))
 
   # Test multiple slopes
-  re3 <- tulpaRatio:::extract_random_effects("(1 + x + z | site)", df)
+  re3 <- tulpaRatio:::extract_random_effects(quote((1 + x + z | site)), df)
   expect_length(re3, 1)
   expect_equal(re3[[1]]$slope_vars, c("x", "z"))
   expect_true(isTRUE(re3[[1]]$correlated))
 
   # Test intercept only (should have correlated = TRUE by default, but no slopes)
-  re4 <- tulpaRatio:::extract_random_effects("(1 | site)", df)
+  re4 <- tulpaRatio:::extract_random_effects(quote((1 | site)), df)
   expect_length(re4, 1)
   expect_true(re4[[1]]$has_intercept)
   expect_null(re4[[1]]$slope_vars)
@@ -55,7 +55,7 @@ test_that("formula expansion handles interactions (x*z)", {
   )
 
   # x*z should expand to x + z + x:z (3 slopes)
-  re <- tulpaRatio:::extract_random_effects("(1 + x*z | site)", df)
+  re <- tulpaRatio:::extract_random_effects(quote((1 + x*z | site)), df)
   expect_length(re, 1)
   expect_true(re[[1]]$has_intercept)
 
@@ -86,7 +86,7 @@ test_that("formula expansion handles polynomials I(x^2)", {
   )
 
   # I(x^2) should create a single squared term
-  re <- tulpaRatio:::extract_random_effects("(1 + I(x^2) | site)", df)
+  re <- tulpaRatio:::extract_random_effects(quote((1 + I(x^2) | site)), df)
   expect_length(re, 1)
   expect_true(re[[1]]$has_intercept)
 
@@ -115,7 +115,7 @@ test_that("formula expansion handles x + I(x^2)", {
   )
 
   # x + I(x^2) creates both linear and squared terms
-  re <- tulpaRatio:::extract_random_effects("(1 + x + I(x^2) | site)", df)
+  re <- tulpaRatio:::extract_random_effects(quote((1 + x + I(x^2) | site)), df)
   expect_length(re, 1)
   expect_equal(length(re[[1]]$slope_vars), 2)
 
@@ -139,7 +139,7 @@ test_that("formula expansion handles poly(x, 2)", {
   )
 
   # poly(x, 2) creates orthogonal polynomial terms
-  re <- tulpaRatio:::extract_random_effects("(1 + poly(x, 2) | site)", df)
+  re <- tulpaRatio:::extract_random_effects(quote((1 + poly(x, 2) | site)), df)
   expect_length(re, 1)
 
   # poly(x, 2) should expand to 2 columns
@@ -153,27 +153,35 @@ test_that("formula expansion handles poly(x, 2)", {
 })
 
 
-test_that("expand_re_slopes handles edge cases", {
+test_that("random_slope_design handles edge cases", {
   n <- 50
   df <- data.frame(
     x = rnorm(n),
     z = rnorm(n),
-    f = factor(sample(letters[1:3], n, replace = TRUE))
+    f = factor(rep(letters[1:3], length.out = n))
   )
 
-  # Empty slopes
-  result <- tulpaRatio:::expand_re_slopes(NULL, df)
-  expect_equal(length(result$slope_vars), 0)
-  expect_equal(ncol(result$slope_matrix), 0)
+  # No slopes
+  result <- tulpaRatio:::random_slope_design(quote(1), df)
+  expect_true(result$has_intercept)
+  expect_null(result$slope_vars)
+  expect_null(result$slope_matrix)
 
   # Single variable
-  result <- tulpaRatio:::expand_re_slopes("x", df)
+  result <- tulpaRatio:::random_slope_design(quote(x), df)
   expect_equal(result$slope_vars, "x")
   expect_equal(ncol(result$slope_matrix), 1)
 
-  # Factor variable (creates dummy variables)
-  result <- tulpaRatio:::expand_re_slopes("f", df)
-  expect_true(length(result$slope_vars) >= 2)  # At least 2 dummy columns for 3-level factor
+  # Factor variable: one indicator column per level, with or without the
+  # random intercept
+  for (lhs in list(quote(f), quote(0 + f))) {
+    result <- tulpaRatio:::random_slope_design(lhs, df)
+    expect_equal(result$slope_vars, c("fa", "fb", "fc"))
+    expect_equal(unname(rowSums(result$slope_matrix)), rep(1, n))
+  }
+
+  expect_error(tulpaRatio:::random_slope_design(quote(1 + absent), df),
+               "Failed to expand random slope terms '1 \\+ absent'")
 })
 
 

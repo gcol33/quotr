@@ -4,16 +4,21 @@
 \alias{build_process_formula}
 \title{Build a process-specific formula}
 \usage{
-build_process_formula(response, base_rhs, additional, data)
+build_process_formula(response, base_rhs, additional, data, env, arg)
 }
 \arguments{
 \item{response}{Response variable name}
 
 \item{base_rhs}{RHS from main formula}
 
-\item{additional}{Optional additional formula}
+\item{additional}{Optional formula whose terms are added to \code{base_rhs}:
+one-sided, or two-sided with \code{response} on its left}
 
 \item{data}{Data frame}
+
+\item{env}{Environment of the main formula}
+
+\item{arg}{Name of the argument \code{additional} came from, for error messages}
 }
 \value{
 Parsed formula specification

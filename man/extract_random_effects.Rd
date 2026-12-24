@@ -2,14 +2,16 @@
 % Please edit documentation in R/formula.R
 \name{extract_random_effects}
 \alias{extract_random_effects}
-\title{Extract random effect specifications from formula text}
+\title{Extract random effect specifications from a formula's right-hand side}
 \usage{
-extract_random_effects(rhs_text, data)
+extract_random_effects(rhs, data, env = parent.frame())
 }
 \arguments{
-\item{rhs_text}{Right-hand side of formula as text}
+\item{rhs}{Right-hand side of a formula, a language object}
 
 \item{data}{Data frame}
+
+\item{env}{Environment the slope terms are evaluated in after \code{data}}
 }
 \value{
 List of random effect specifications, each containing:
@@ -18,16 +20,18 @@ List of random effect specifications, each containing:
 \item \code{group}: Integer vector of group indices (1-based)
 \item \code{n_groups}: Number of unique groups
 \item \code{has_intercept}: Whether term includes random intercept
-\item \code{slope_vars}: Character vector of slope variable names (NULL if none)
-\item \code{slope_vars_raw}: Original slope terms before expansion (for reference)
+\item \code{slope_vars}: Character vector of slope column names (NULL if none)
 \item \code{slope_vars_clean}: Cleaned slope names for parameter output
 \item \code{slope_matrix}: Matrix of slope values (n_obs x n_slopes) if slopes present
+\item \code{slope_design}: What \code{design_matrix_newdata()} rebuilds the slope
+columns from on new data
 \item \code{correlated}: Whether slopes are correlated with intercept (TRUE for \code{|}, FALSE for \code{||})
-\item \code{original}: Original formula text
+\item \code{original}: The term as written
+\item \code{nested_vars}: The variables whose interaction is the grouping factor
 }
 }
 \description{
-Parses random effect terms from formula text, supporting:
+Reads the random-effect terms off the parse tree, supporting:
 \itemize{
 \item Random intercepts: \code{(1 | group)}
 \item Correlated random slopes: \code{(1 + x | group)} - estimates intercept-slope correlation

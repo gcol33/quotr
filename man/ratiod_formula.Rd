@@ -19,11 +19,14 @@ ratiod_formula(
 \item Numerator only: \code{num ~ predictors} (requires formula_denom)
 }}
 
-\item{formula_num}{Optional formula for numerator-specific predictors.
-Added to those from the main formula.}
+\item{formula_num}{Optional formula for numerator-specific predictors,
+added to those from the main formula. One-sided, \code{~ terms}; a two-sided
+formula is read the same way when its response is the numerator.}
 
 \item{formula_denom}{Optional formula for denominator-specific predictors.
-Required if main formula has single response.}
+With the combined syntax it is read as \code{formula_num} is. With a
+single-response main formula it is required and names the denominator:
+\code{denom ~ predictors}.}
 
 \item{shared}{Formula for shared random effects. NULL = infer from formulas,
 \code{~ 0} = independence (triggers warning).}

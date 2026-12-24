@@ -23,9 +23,13 @@
 #'   [ratiod_poisson_gamma()] for count/continuous effort (CPUE).
 #'   Inflated families carry optional `zi_formula` and `oi_formula` predictors.
 #' @param formula_num Optional one-sided formula for additional numerator
-#'   predictors: `~ extra_terms`. Added to the main formula.
-#' @param formula_denom Optional formula for denominator. Required if main
-#'   formula has single response. Can be `denom ~ predictors`.
+#'   predictors: `~ extra_terms`. Added to the main formula. A two-sided
+#'   formula is read the same way when its response is the numerator, and
+#'   refused when it names another variable.
+#' @param formula_denom Optional formula for the denominator. With the
+#'   combined syntax, additional denominator predictors, read as `formula_num`
+#'   is. Required if the main formula has a single response, and then names
+#'   the denominator: `denom ~ predictors`.
 #' @param shared Formula specifying shared random effects structure:
 #'   `NULL` (default) infers from matching random effects in both processes;
 #'   `~ (1 | group)` for explicit shared structure;

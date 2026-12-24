@@ -9,6 +9,7 @@ prediction_re_design(object, newdata, include_re, allow_new_levels)
 \description{
 Rebuilds each term's grouping factor the way the formula parser built it, so
 a level maps to the group the fit gave it, and rebuilds the slope covariates
-from the new data.
+from the new data on the design the fit recorded, so a slope with a
+data-dependent basis (\code{poly()}, \code{scale()}) keeps the training basis.
 }
 \keyword{internal}

@@ -22,10 +22,13 @@ NULL
 #' @param formula Main formula. Can be:
 #'   - Combined: `num | denom ~ predictors`
 #'   - Numerator only: `num ~ predictors` (requires formula_denom)
-#' @param formula_num Optional formula for numerator-specific predictors.
-#'   Added to those from the main formula.
+#' @param formula_num Optional formula for numerator-specific predictors,
+#'   added to those from the main formula. One-sided, `~ terms`; a two-sided
+#'   formula is read the same way when its response is the numerator.
 #' @param formula_denom Optional formula for denominator-specific predictors.
-#'   Required if main formula has single response.
+#'   With the combined syntax it is read as `formula_num` is. With a
+#'   single-response main formula it is required and names the denominator:
+#'   `denom ~ predictors`.
 #' @param shared Formula for shared random effects. NULL = infer from formulas,
 #'   `~ 0` = independence (triggers warning).
 #' @param data Data frame containing all variables.
@@ -38,35 +41,16 @@ ratiod_formula <- function(formula,
                           shared = NULL,
                           data) {
 
-  # Parse the main formula
   parsed <- parse_main_formula(formula, data)
-
-  # Handle combined vs separate formula specifications
+  env <- environment(formula)
 
   if (parsed$type == "combined") {
-    # Combined syntax: num | denom ~ predictors
-    num_response <- parsed$num_var
-    denom_response <- parsed$denom_var
-    base_rhs <- parsed$rhs
-
-    # Build numerator formula
-    num_formula <- build_process_formula(
-      response = num_response,
-      base_rhs = base_rhs,
-      additional = formula_num,
-      data = data
-    )
-
-    # Build denominator formula
-    denom_formula <- build_process_formula(
-      response = denom_response,
-      base_rhs = base_rhs,
-      additional = formula_denom,
-      data = data
-    )
-
+    num_formula <- build_process_formula(parsed$num_var, parsed$rhs,
+                                         formula_num, data, env, "formula_num")
+    denom_formula <- build_process_formula(parsed$denom_var, parsed$rhs,
+                                           formula_denom, data, env,
+                                           "formula_denom")
   } else {
-    # Single response: require formula_denom
     if (is.null(formula_denom))
 
       stop(
@@ -76,18 +60,9 @@ ratiod_formula <- function(formula,
         call. = FALSE
       )
 
-    num_response <- parsed$response
-    base_rhs <- parsed$rhs
-
-    num_formula <- build_process_formula(
-      response = num_response,
-      base_rhs = base_rhs,
-      additional = formula_num,
-      data = data
-    )
-
+    num_formula <- build_process_formula(parsed$response, parsed$rhs,
+                                         formula_num, data, env, "formula_num")
     denom_formula <- parse_denom_formula(formula_denom, data)
-    denom_response <- denom_formula$response_var
   }
 
   # Validate - no offsets allowed
@@ -127,22 +102,17 @@ parse_main_formula <- function(formula, data) {
   lhs <- formula[[2]]
   rhs <- formula[[3]]
 
-  # Check for combined syntax: num | denom
-  lhs_text <- deparse(lhs, width.cutoff = 500)
-  lhs_text <- paste(lhs_text, collapse = " ")
-
-  if (grepl("\\|", lhs_text)) {
-    # Combined syntax
-    parts <- strsplit(lhs_text, "\\|")[[1]]
-    if (length(parts) != 2) {
+  if (is_bar_call(lhs)) {
+    # Combined syntax: num | denom
+    if (!identical(lhs[[1]], as.name("|")) ||
+        any(c("|", "||") %in% c(all.names(lhs[[2]]), all.names(lhs[[3]])))) {
       stop("Combined formula must have exactly two responses: num | denom ~ x",
            call. = FALSE)
     }
 
-    num_var <- trimws(parts[1])
-    denom_var <- trimws(parts[2])
+    num_var <- response_name(lhs[[2]], "numerator")
+    denom_var <- response_name(lhs[[3]], "denominator")
 
-    # Validate variables exist
     if (!num_var %in% names(data)) {
       stop(sprintf("Numerator variable '%s' not found in data", num_var),
            call. = FALSE)
@@ -159,8 +129,7 @@ parse_main_formula <- function(formula, data) {
       rhs = rhs
     )
   } else {
-    # Single response
-    response <- as.character(lhs)
+    response <- response_name(lhs, "response")
     if (!response %in% names(data)) {
       stop(sprintf("Response variable '%s' not found in data", response),
            call. = FALSE)
@@ -174,40 +143,72 @@ parse_main_formula <- function(formula, data) {
   }
 }
 
+#' Column name a response expression refers to
+#'
+#' A response is a column of the data, so its expression is one name; a
+#' backticked name is read as the name it quotes.
+#'
+#' @param e Left-hand side expression of one process.
+#' @param role Which response it is, for the error message.
+#' @return The column name.
+#' @keywords internal
+response_name <- function(e, role) {
+  if (!is.name(e)) {
+    stop(sprintf(paste0("The %s must be a column of `data`; '%s' is an ",
+                        "expression. Compute it as a column first."),
+                 role, deparse1(e)), call. = FALSE)
+  }
+  as.character(e)
+}
+
+#' Formula from a left-hand side, a right-hand side and an environment
+#'
+#' @param lhs Language object, or `NULL` for a one-sided formula.
+#' @param rhs Language object.
+#' @param env Environment the formula's variables are looked up in after the
+#'   data.
+#' @return A formula.
+#' @keywords internal
+new_formula <- function(lhs, rhs, env) {
+  f <- if (is.null(lhs)) call("~", rhs) else call("~", lhs, rhs)
+  class(f) <- "formula"
+  environment(f) <- env
+  f
+}
+
 #' Build a process-specific formula
 #'
 #' @param response Response variable name
 #' @param base_rhs RHS from main formula
-#' @param additional Optional additional formula
+#' @param additional Optional formula whose terms are added to `base_rhs`:
+#'   one-sided, or two-sided with `response` on its left
 #' @param data Data frame
+#' @param env Environment of the main formula
+#' @param arg Name of the argument `additional` came from, for error messages
 #' @return Parsed formula specification
 #' @keywords internal
-build_process_formula <- function(response, base_rhs, additional, data) {
-  # Start with base formula
-  base_rhs_text <- deparse(base_rhs, width.cutoff = 500)
-  base_rhs_text <- paste(base_rhs_text, collapse = " ")
+build_process_formula <- function(response, base_rhs, additional, data, env,
+                                  arg) {
+  rhs <- base_rhs
 
-  # Add additional terms if provided
   if (!is.null(additional)) {
     if (!inherits(additional, "formula")) {
-      stop("Additional formula must be a formula object", call. = FALSE)
+      stop(sprintf("`%s` must be a formula", arg), call. = FALSE)
     }
-    # One-sided formula: ~ extra_terms
-    if (length(additional) == 2) {
-      add_rhs <- deparse(additional[[2]], width.cutoff = 500)
-      add_rhs <- paste(add_rhs, collapse = " ")
-      base_rhs_text <- paste(base_rhs_text, "+", add_rhs)
+    if (length(additional) == 3L) {
+      named <- response_name(additional[[2]], paste0("response of `", arg, "`"))
+      if (!identical(named, response)) {
+        stop(sprintf(paste0("`%s` names the response '%s', but the main ",
+                            "formula gives '%s' for that process. Write it ",
+                            "one-sided: ~ %s"),
+                     arg, named, response, deparse1(additional[[3]])),
+             call. = FALSE)
+      }
     }
+    rhs <- call("+", rhs, additional[[length(additional)]])
   }
 
-  # Build full formula
-  full_formula <- as.formula(
-    paste(response, "~", base_rhs_text),
-    env = parent.frame(2)
-  )
-
-  # Parse into components
-  parse_formula_components(full_formula, data)
+  parse_formula_components(new_formula(as.name(response), rhs, env), data)
 }
 
 #' Parse denominator-only formula
@@ -237,7 +238,7 @@ parse_denom_formula <- function(formula, data) {
 #' @return List with response, fixed effects matrix, random effects
 #' @keywords internal
 parse_formula_components <- function(f, data) {
-  response_var <- as.character(f[[2]])
+  response_var <- response_name(f[[2]], "response")
 
   if (!response_var %in% names(data)) {
     stop(sprintf("Variable '%s' not found in data", response_var),
@@ -246,11 +247,7 @@ parse_formula_components <- function(f, data) {
 
   response <- data[[response_var]]
 
-  rhs_text <- deparse(f[[3]], width.cutoff = 500)
-  rhs_text <- paste(rhs_text, collapse = " ")
-
-  # Extract random effects
-  random_effects <- extract_random_effects(rhs_text, data)
+  random_effects <- extract_random_effects(f[[3]], data, environment(f))
 
   # Build fixed effects matrix
   fixed_formula <- remove_random_effects(f)
@@ -278,10 +275,7 @@ parse_formula_components <- function(f, data) {
 #' @param name Name for error messages
 #' @keywords internal
 check_no_offset <- function(f, name) {
-  f_text <- deparse(f, width.cutoff = 500)
-  f_text <- paste(f_text, collapse = " ")
-
-  if (grepl("\\boffset\\s*\\(", f_text, ignore.case = TRUE)) {
+  if (calls_function(f, "offset")) {
     stop(
       sprintf("offset() is not allowed in the %s formula.\n\n", name),
       "tulpaRatio does not model ratios directly. Instead, it jointly models the\n",
@@ -294,159 +288,107 @@ check_no_offset <- function(f, name) {
   }
 }
 
-#' Extract RE terms with balanced parenthesis matching
+#' Does an expression call a function
 #'
-#' @description
-#' Extracts random effect terms from formula text, properly handling nested
-#' parentheses in expressions like `(1 + I(x^2) | group)` or `(1 + poly(x, 2) | group)`.
+#' Walks the parse tree, so a variable of the same name is not a call and
+#' `pkg::fn()` is one.
 #'
-#' @param rhs_text Right-hand side of formula as text
-#' @return Character vector of RE terms (with outer parentheses)
+#' @param e A language object.
+#' @param fn Function name.
+#' @return Logical.
 #' @keywords internal
-extract_re_terms_balanced <- function(rhs_text) {
-  re_terms <- character(0)
-
-  # Find all potential RE starts: opening paren followed eventually by |
-  i <- 1
-  n <- nchar(rhs_text)
-
-  while (i <= n) {
-    # Look for opening parenthesis
-    if (substr(rhs_text, i, i) == "(") {
-      # Track parenthesis depth
-      depth <- 1
-      j <- i + 1
-      has_bar <- FALSE
-      bar_at_depth_1 <- FALSE
-
-      while (j <= n && depth > 0) {
-        char <- substr(rhs_text, j, j)
-        if (char == "(") {
-          depth <- depth + 1
-        } else if (char == ")") {
-          depth <- depth - 1
-        } else if (char == "|" && depth == 1) {
-          # Found | at depth 1 - this is a valid RE term
-          has_bar <- TRUE
-          bar_at_depth_1 <- TRUE
-        }
-        j <- j + 1
-      }
-
-      # If we found a | at depth 1 and balanced parens, this is an RE term
-      if (bar_at_depth_1 && depth == 0) {
-        re_term <- substr(rhs_text, i, j - 1)
-        re_terms <- c(re_terms, re_term)
-        i <- j  # Continue after this term
-        next
-      }
-    }
-    i <- i + 1
+calls_function <- function(e, fn) {
+  if (!is.call(e)) return(FALSE)
+  head <- e[[1]]
+  if (is.call(head) && length(head) == 3L &&
+      (identical(head[[1]], as.name("::")) || identical(head[[1]], as.name(":::")))) {
+    head <- head[[3]]
   }
-
-  re_terms
+  if (identical(head, as.name(fn))) return(TRUE)
+  for (i in seq_along(e)[-1L]) {
+    if (is.call(e[[i]]) && calls_function(e[[i]], fn)) return(TRUE)
+  }
+  FALSE
 }
 
-#' Split RE specification on | or || respecting parentheses
+#' Is an expression a `|` or `||` call
 #'
-#' @description
-#' Splits an RE inner specification (without outer parens) on the `|` or `||` bar,
-#' properly handling nested parentheses. Finds the rightmost `|` or `||` at depth 0.
-#'
-#' @param re_inner RE specification without outer parentheses (e.g., "1 + poly(x, 2) | group")
-#' @return List with `parts` (character vector of LHS and RHS) and `is_uncorrelated` (logical)
+#' @param e A language object.
+#' @return Logical.
 #' @keywords internal
-split_re_on_bar <- function(re_inner) {
-  n <- nchar(re_inner)
-  depth <- 0
-  bar_pos <- NULL
-  is_double_bar <- FALSE
-
-  # Scan from left to find the | or || at depth 0
-  i <- 1
-  while (i <= n) {
-    char <- substr(re_inner, i, i)
-    if (char == "(") {
-      depth <- depth + 1
-    } else if (char == ")") {
-      depth <- depth - 1
-    } else if (char == "|" && depth == 0) {
-      # Check if it's ||
-      next_char <- if (i < n) substr(re_inner, i + 1, i + 1) else ""
-      if (next_char == "|") {
-        bar_pos <- i
-        is_double_bar <- TRUE
-        i <- i + 1  # Skip the second |
-      } else {
-        bar_pos <- i
-        is_double_bar <- FALSE
-      }
-    }
-    i <- i + 1
-  }
-
-  if (is.null(bar_pos)) {
-    return(list(parts = c(re_inner), is_uncorrelated = FALSE))
-  }
-
-  # Split at bar position
-  if (is_double_bar) {
-    lhs <- substr(re_inner, 1, bar_pos - 1)
-    rhs <- substr(re_inner, bar_pos + 2, n)
-  } else {
-    lhs <- substr(re_inner, 1, bar_pos - 1)
-    rhs <- substr(re_inner, bar_pos + 1, n)
-  }
-
-  list(parts = c(lhs, rhs), is_uncorrelated = is_double_bar)
+is_bar_call <- function(e) {
+  is.call(e) && length(e) == 3L &&
+    (identical(e[[1]], as.name("|")) || identical(e[[1]], as.name("||")))
 }
 
-
-#' Split RE left-hand side into terms respecting parentheses
+#' Is an expression a sum the random-effect terms are looked for in
 #'
-#' @description
-#' Splits a formula LHS on `+` signs that are not inside parentheses.
-#' E.g., `1 + poly(x, 2) + I(x^2)` splits to `c("1", "poly(x, 2)", "I(x^2)")`
+#' A `+`, a `-` or a parenthesis: the calls that join the terms of a
+#' right-hand side. Every other call (`I()`, `poly()`, `:`, `*`, ...) is one
+#' term and is left whole.
 #'
-#' @param lhs_text LHS of RE specification (e.g., "1 + x + poly(x, 2)")
-#' @return Character vector of terms
+#' @param e A language object.
+#' @return Logical.
 #' @keywords internal
-split_re_lhs_terms <- function(lhs_text) {
-  terms <- character(0)
-  current <- ""
-  depth <- 0
-
-  for (i in seq_len(nchar(lhs_text))) {
-    char <- substr(lhs_text, i, i)
-    if (char == "(") {
-      depth <- depth + 1
-      current <- paste0(current, char)
-    } else if (char == ")") {
-      depth <- depth - 1
-      current <- paste0(current, char)
-    } else if (char == "+" && depth == 0) {
-      # Split here
-      if (nchar(trimws(current)) > 0) {
-        terms <- c(terms, trimws(current))
-      }
-      current <- ""
-    } else {
-      current <- paste0(current, char)
-    }
-  }
-
-  # Don't forget the last term
-  if (nchar(trimws(current)) > 0) {
-    terms <- c(terms, trimws(current))
-  }
-
-  terms
+is_term_sum <- function(e) {
+  is.call(e) && (identical(e[[1]], as.name("+")) ||
+                 identical(e[[1]], as.name("-")) ||
+                 identical(e[[1]], as.name("(")))
 }
 
-#' Extract random effect specifications from formula text
+#' The `lhs | group` call of a random-effect term
+#'
+#' @param e A language object.
+#' @return The `|` or `||` call inside the parentheses of `(lhs | group)`, or
+#'   `NULL` when `e` is not a random-effect term.
+#' @keywords internal
+random_effect_bar <- function(e) {
+  if (!(is.call(e) && identical(e[[1]], as.name("(")))) return(NULL)
+  inner <- e[[2]]
+  while (is.call(inner) && identical(inner[[1]], as.name("("))) inner <- inner[[2]]
+  if (is_bar_call(inner)) inner else NULL
+}
+
+#' Is a formula term a random-effect term
+#'
+#' A parenthesised `|` or `||` call, as in `(1 | g)` or `(1 + x || g)`.
+#'
+#' @param e A language object.
+#' @return Logical.
+#' @keywords internal
+is_random_effect_term <- function(e) {
+  !is.null(random_effect_bar(e))
+}
+
+#' Random-effect terms of a right-hand side
+#'
+#' Walks the sum the right-hand side is and collects the `lhs | group` call of
+#' every parenthesised bar term in it. A bar inside another call, as in
+#' `I(a | b)`, belongs to that call.
+#'
+#' @param e Right-hand side of a formula, a language object.
+#' @return List of `|` and `||` calls, in formula order.
+#' @keywords internal
+random_effect_terms <- function(e) {
+  bar <- random_effect_bar(e)
+  if (!is.null(bar)) return(list(bar))
+  if (is_bar_call(e)) {
+    stop(sprintf("A random-effect term goes in parentheses: (%s)", deparse1(e)),
+         call. = FALSE)
+  }
+  if (!is_term_sum(e)) return(list())
+  found <- lapply(seq_along(e)[-1L], function(i) random_effect_terms(e[[i]]))
+  if (identical(e[[1]], as.name("-")) && length(found[[length(found)]]) > 0L) {
+    stop(sprintf("A random-effect term cannot be subtracted: %s", deparse1(e)),
+         call. = FALSE)
+  }
+  do.call(c, found)
+}
+
+#' Extract random effect specifications from a formula's right-hand side
 #'
 #' @description
-#' Parses random effect terms from formula text, supporting:
+#' Reads the random-effect terms off the parse tree, supporting:
 #' - Random intercepts: `(1 | group)`
 #' - Correlated random slopes: `(1 + x | group)` - estimates intercept-slope correlation
 #' - Uncorrelated random slopes: `(1 + x || group)` - no correlation estimated
@@ -457,235 +399,151 @@ split_re_lhs_terms <- function(lhs_text) {
 #'
 #' The `||` syntax is equivalent to `(1 | group) + (0 + x | group)` but more concise.
 #'
-#' @param rhs_text Right-hand side of formula as text
+#' @param rhs Right-hand side of a formula, a language object
 #' @param data Data frame
+#' @param env Environment the slope terms are evaluated in after `data`
 #' @return List of random effect specifications, each containing:
 #'   - `group_var`: Name of grouping variable
 #'   - `group`: Integer vector of group indices (1-based)
 #'   - `n_groups`: Number of unique groups
 #'   - `has_intercept`: Whether term includes random intercept
-#'   - `slope_vars`: Character vector of slope variable names (NULL if none)
-#'   - `slope_vars_raw`: Original slope terms before expansion (for reference)
+#'   - `slope_vars`: Character vector of slope column names (NULL if none)
 #'   - `slope_vars_clean`: Cleaned slope names for parameter output
-#'
 #'   - `slope_matrix`: Matrix of slope values (n_obs x n_slopes) if slopes present
+#'   - `slope_design`: What `design_matrix_newdata()` rebuilds the slope
+#'     columns from on new data
 #'   - `correlated`: Whether slopes are correlated with intercept (TRUE for `|`, FALSE for `||`)
-#'   - `original`: Original formula text
+#'   - `original`: The term as written
+#'   - `nested_vars`: The variables whose interaction is the grouping factor
 #' @keywords internal
-extract_random_effects <- function(rhs_text, data) {
-  # Extract RE terms using balanced parenthesis matching
-  # This handles nested parens like (1 + I(x^2) | group)
-  re_texts <- extract_re_terms_balanced(rhs_text)
-
-  if (length(re_texts) == 0) {
-    return(list())
-  }
+extract_random_effects <- function(rhs, data, env = parent.frame()) {
   random_effects <- list()
-  re_idx <- 1
 
-  for (i in seq_along(re_texts)) {
-    re_text <- re_texts[i]
-    # Remove outer parentheses
-    re_inner <- gsub("^\\(|\\)$", "", re_text)
-
-    # Detect correlated vs uncorrelated syntax and split on | or ||
-    # Must handle nested parentheses - find the last | or || at depth 0
-    split_result <- split_re_on_bar(re_inner)
-    is_uncorrelated <- split_result$is_uncorrelated
-    parts <- split_result$parts
-
-    if (length(parts) < 2) {
-      stop(sprintf("Invalid random effect specification: '%s'", re_text),
-           call. = FALSE)
+  for (bar in random_effect_terms(rhs)) {
+    original <- deparse1(call("(", bar))
+    slopes <- random_slope_design(bar[[2]], data, env)
+    if (!slopes$has_intercept && is.null(slopes$slope_vars)) {
+      stop(sprintf("Random-effect term '%s' has neither an intercept nor a slope",
+                   original), call. = FALSE)
     }
 
-    lhs <- trimws(parts[1])
-    group_spec <- trimws(parts[2])
-
-    # Parse LHS terms using balanced parenthesis splitting
-    lhs_terms <- split_re_lhs_terms(lhs)
-
-    # Determine if intercept is present
-    # Following lme4 convention: intercept is included by default UNLESS it is explicitly removed
-    # - (1 | g) -> intercept only
-    # - (x | g) -> intercept AND slope (implicit 1)
-    # - (1 + x | g) -> intercept AND slope (explicit 1)
-    # - (0 + x | g), (-1 + x | g), (x - 1 | g) -> slope only
-    has_intercept <- attr(stats::terms(stats::as.formula(paste("~", lhs))),
-                          "intercept") == 1L
-
-    # Extract slope terms (everything that isn't "1", "0" or "-1")
-    slope_terms <- lhs_terms[!lhs_terms %in% c("1", "0", "-1")]
-
-    slope_vars_raw <- NULL
-    slope_vars <- NULL
-    slope_vars_clean <- NULL
-    slope_matrix <- NULL
-
-    if (length(slope_terms) > 0) {
-      # Store raw slope terms (before expansion) - join with + for formula syntax
-      slope_vars_raw <- paste(slope_terms, collapse = " + ")
-
-      # Use expand_re_slopes() to handle interactions, polynomials, etc.
-      # Pass individual slope terms (not joined) so base variables can be extracted
-      expanded <- expand_re_slopes(slope_terms, data, include_intercept = FALSE)
-
-      slope_vars <- expanded$slope_vars
-      slope_vars_clean <- clean_slope_names(slope_vars)
-      slope_matrix <- expanded$slope_matrix
-
-      # Note: validation is done inside expand_re_slopes via model.matrix()
-      # which will throw an error if variables don't exist
-    }
-
-    # Grouping terms: (1 | a/b) is (1 | a) + (1 | a:b), and a:b groups by
-    # the interaction of a and b
-    group_vars_all <- trimws(strsplit(group_spec, "[/:]")[[1]])
-    for (v in group_vars_all) {
-      if (!v %in% names(data)) {
-        stop(sprintf("Grouping variable '%s' not found in data", v),
-             call. = FALSE)
-      }
-    }
-    term_vars <- if (grepl("/", group_spec)) {
-      lapply(seq_along(group_vars_all), function(j) group_vars_all[seq_len(j)])
-    } else {
-      list(group_vars_all)
-    }
-
-    for (tv in term_vars) {
+    for (tv in grouping_terms(bar[[3]], data)) {
       group_factor <- if (length(tv) == 1L) {
         as.factor(data[[tv]])
       } else {
         interaction(data[tv], drop = TRUE)
       }
 
-      random_effects[[re_idx]] <- list(
+      random_effects[[length(random_effects) + 1L]] <- list(
         group_var = paste(tv, collapse = ":"),
         group = as.integer(group_factor),
         n_groups = nlevels(group_factor),
-        has_intercept = has_intercept,
-        slope_vars = slope_vars,
-        slope_vars_raw = slope_vars_raw,
-        slope_vars_clean = slope_vars_clean,
-        slope_matrix = slope_matrix,
-        correlated = !is_uncorrelated,  # || means uncorrelated
-        original = re_text,
+        has_intercept = slopes$has_intercept,
+        slope_vars = slopes$slope_vars,
+        slope_vars_clean = slopes$slope_vars_clean,
+        slope_matrix = slopes$slope_matrix,
+        slope_design = slopes$design,
+        correlated = identical(bar[[1]], as.name("|")),
+        original = original,
         nested_vars = tv
       )
-      re_idx <- re_idx + 1
     }
   }
 
   random_effects
 }
 
-#' Extract base variable name from transformation
+#' Grouping factors of a random-effect term
 #'
-#' @description
-#' Extracts the base variable name from transformations like `poly(x, 2)` or `ns(x, 3)`.
-#' Returns the variable name as-is if no transformation is detected.
+#' Expands the grouping expression by R's formula algebra: `a:b` groups by the
+#' interaction of `a` and `b`, `a/b` is `a + a:b` and `a/b:c` is `a + a:b:c`.
 #'
-#' @param var_spec Variable specification (possibly with transformation)
-#' @return Base variable name, or NULL if cannot be determined
+#' @param group Right-hand side of the bar, a language object.
+#' @param data Data frame.
+#' @return List of character vectors, one per grouping factor: the variables
+#'   whose interaction it is.
 #' @keywords internal
-extract_base_variable <- function(var_spec) {
-  # Check for function calls like poly(x, 2), ns(x, 3), scale(x), etc.
-  if (grepl("^[a-zA-Z_][a-zA-Z0-9_]*\\s*\\(", var_spec)) {
-    # Extract first argument
-    match <- regmatches(var_spec, regexec("\\(\\s*([^,)]+)", var_spec))
-    if (length(match[[1]]) >= 2) {
-      return(trimws(match[[1]][2]))
-    }
-    return(NULL)
+grouping_terms <- function(group, data) {
+  if (!is_grouping_expression(group)) {
+    stop(sprintf(paste0("Grouping term '%s' must be variable names joined ",
+                        "by ':' or '/'"), deparse1(group)), call. = FALSE)
   }
-  # Return as-is for simple variables
-  return(var_spec)
+  tt <- stats::terms(new_formula(NULL, group, baseenv()))
+  vars <- vapply(as.list(attr(tt, "variables"))[-1L], as.character, character(1))
+  for (v in vars) {
+    if (!v %in% names(data)) {
+      stop(sprintf("Grouping variable '%s' not found in data", v),
+           call. = FALSE)
+    }
+  }
+  factors <- attr(tt, "factors")
+  lapply(seq_len(ncol(factors)), function(j) vars[factors[, j] > 0])
 }
 
-#' Expand random effect slopes using formula semantics
+#' Is an expression variable names joined by `:` and `/`
+#'
+#' @param e A language object.
+#' @return Logical.
+#' @keywords internal
+is_grouping_expression <- function(e) {
+  if (is.name(e)) return(TRUE)
+  if (!is.call(e)) return(FALSE)
+  if (identical(e[[1]], as.name("("))) return(is_grouping_expression(e[[2]]))
+  length(e) == 3L &&
+    (identical(e[[1]], as.name(":")) || identical(e[[1]], as.name("/"))) &&
+    is_grouping_expression(e[[2]]) && is_grouping_expression(e[[3]])
+}
+
+#' Slope design of a random-effect term
 #'
 #' @description
-#' Expands slope terms in random effects using R's formula machinery to handle:
+#' Expands the left-hand side of a bar term with R's formula machinery:
 #' - Interactions: `x*z` expands to `x + z + x:z`
-#' - Polynomials: `poly(x, 2)` creates 2 columns (poly.1, poly.2)
+#' - Polynomials: `poly(x, 2)` creates 2 columns
 #' - Inline transforms: `I(x^2)` evaluates the transformation
-#' - Standard variables: `x` remains as-is
+#' - Factors: one indicator column per level
 #'
-#' Uses `model.matrix()` internally for proper formula expansion, ensuring
-#' consistency with lme4/glmmTMB behavior.
+#' The intercept follows the lme4 convention, present unless removed:
+#' `(x | g)` and `(1 + x | g)` have one, `(0 + x | g)`, `(-1 + x | g)` and
+#' `(x - 1 | g)` have none. Every row of `data` is kept, a missing covariate
+#' included, so the slopes stay aligned with the rows.
 #'
-#' @param slope_terms Character vector of slope terms (may include interactions, etc.)
+#' @param lhs Left-hand side of the bar, a language object
 #' @param data Data frame containing the variables
-#' @param include_intercept Logical; should intercept be included in expansion?
+#' @param env Environment the terms are evaluated in after `data`
 #' @return List with:
-#'   - `slope_vars`: Character vector of expanded slope variable names
+#'   - `has_intercept`: Whether the term has a random intercept
+#'   - `slope_vars`: Column names of the slope matrix (NULL if no slopes)
+#'   - `slope_vars_clean`: Those names cleaned for parameter output
 #'   - `slope_matrix`: Numeric matrix of slope values (n_obs x n_slopes)
-#'   - `base_vars`: Character vector of base variable names (for validation)
+#'   - `design`: The terms, factor levels and contrasts the matrix was built
+#'     with, as `build_model_matrix()` records them, a data-dependent basis
+#'     (`poly()`, `scale()`, `splines::ns()`) included
 #' @keywords internal
-expand_re_slopes <- function(slope_terms, data, include_intercept = FALSE) {
-  if (is.null(slope_terms) || length(slope_terms) == 0 ||
-      (length(slope_terms) == 1 && nchar(trimws(slope_terms)) == 0)) {
-    return(list(
-      slope_vars = character(0),
-      slope_matrix = matrix(nrow = nrow(data), ncol = 0),
-      base_vars = character(0)
-    ))
+random_slope_design <- function(lhs, data, env = parent.frame()) {
+  tt <- stats::terms(new_formula(NULL, lhs, env))
+  has_intercept <- attr(tt, "intercept") == 1L
+  if (length(attr(tt, "term.labels")) == 0L) {
+    return(list(has_intercept = has_intercept, slope_vars = NULL,
+                slope_vars_clean = NULL, slope_matrix = NULL, design = NULL))
   }
 
-  # Ensure slope_terms is a character vector
-  if (!is.character(slope_terms)) {
-    slope_terms <- as.character(slope_terms)
-  }
-
-  # Build a formula from the slope terms
-  # Combine all terms with +
-  combined_terms <- paste(slope_terms, collapse = " + ")
-
-  # Create the formula
-  if (include_intercept) {
-    slope_formula <- as.formula(paste("~ 1 +", combined_terms))
-  } else {
-    # Use -1 or 0 to exclude intercept from model.matrix
-    slope_formula <- as.formula(paste("~ 0 +", combined_terms))
-  }
-
-  # Use model.matrix to expand - this handles:
-  # - x*z -> x + z + x:z
-  # - poly(x, 2) -> poly.1, poly.2
-  # - I(x^2) -> I(x^2)
-  # - Factors -> dummy variables
-  # Every row is kept, a missing covariate included, so the slopes stay
-  # aligned with the rows of `data`
-  tryCatch({
-    slope_frame <- model.frame(slope_formula, data = data, na.action = na.pass)
-    slope_matrix <- model.matrix(slope_formula, data = slope_frame)
-
-    # Get column names (these are the expanded slope variable names)
-    slope_vars <- colnames(slope_matrix)
-
-    # Remove intercept column if present (shouldn't be with ~ 0, but be safe)
-    if ("(Intercept)" %in% slope_vars) {
-      intercept_idx <- which(slope_vars == "(Intercept)")
-      slope_vars <- slope_vars[-intercept_idx]
-      slope_matrix <- slope_matrix[, -intercept_idx, drop = FALSE]
+  slope_formula <- new_formula(NULL, call("-", call("(", lhs), 1), env)
+  mm <- tryCatch(
+    build_model_matrix(slope_formula, data),
+    error = function(e) {
+      stop(sprintf("Failed to expand random slope terms '%s': %s",
+                   deparse1(lhs), conditionMessage(e)), call. = FALSE)
     }
+  )
 
-    # Extract base variables for reference (model.matrix already validates)
-    base_vars <- unique(unlist(lapply(slope_terms, extract_base_variable)))
-    base_vars <- base_vars[!is.na(base_vars) & !is.null(base_vars)]
-
-    list(
-      slope_vars = slope_vars,
-      slope_matrix = slope_matrix,
-      base_vars = base_vars
-    )
-  }, error = function(e) {
-    stop(sprintf(
-      "Failed to expand random slope terms '%s': %s",
-      combined_terms, e$message
-    ), call. = FALSE)
-  })
+  list(
+    has_intercept = has_intercept,
+    slope_vars = colnames(mm$X),
+    slope_vars_clean = clean_slope_names(colnames(mm$X)),
+    slope_matrix = mm$X,
+    design = mm$design
+  )
 }
 
 #' Clean up slope variable names for output
@@ -745,41 +603,35 @@ clean_slope_names <- function(slope_vars) {
 #' @return Formula with only fixed effects
 #' @keywords internal
 remove_random_effects <- function(f) {
-  fixed <- Filter(Negate(is_random_effect_term), additive_terms(f[[3]]))
-  f[[3]] <- if (length(fixed)) {
-    Reduce(function(a, b) call("+", a, b), fixed)
-  } else {
-    1
-  }
+  fixed <- drop_random_effect_terms(f[[3]])
+  f[[3]] <- if (is.null(fixed)) 1 else fixed
   f
 }
 
-#' Additive terms of a formula's right-hand side
+#' A right-hand side without its random-effect terms
 #'
-#' Splits an expression on binary `+` into the terms it adds, leaving every
-#' other call (`-`, `:`, `*`, `I()`, `poly()`, ...) whole.
+#' Walks the same sum `random_effect_terms()` walks and rebuilds it from the
+#' terms that are not bar terms.
 #'
 #' @param e A language object.
-#' @return A list of language objects.
+#' @return The expression without bar terms, or `NULL` when nothing is left.
 #' @keywords internal
-additive_terms <- function(e) {
-  if (is.call(e) && identical(e[[1]], as.name("+")) && length(e) == 3L) {
-    c(additive_terms(e[[2]]), additive_terms(e[[3]]))
-  } else {
-    list(e)
-  }
-}
+drop_random_effect_terms <- function(e) {
+  if (is_random_effect_term(e)) return(NULL)
+  if (!is_term_sum(e)) return(e)
 
-#' Is a formula term a random-effect term
-#'
-#' A parenthesised `|` or `||` call, as in `(1 | g)` or `(1 + x || g)`.
-#'
-#' @param e A language object.
-#' @return Logical.
-#' @keywords internal
-is_random_effect_term <- function(e) {
-  is.call(e) && identical(e[[1]], as.name("(")) && is.call(e[[2]]) &&
-    (identical(e[[2]][[1]], as.name("|")) || identical(e[[2]][[1]], as.name("||")))
+  op <- e[[1]]
+  kept <- lapply(seq_along(e)[-1L], function(i) drop_random_effect_terms(e[[i]]))
+  if (length(kept) == 1L) {
+    return(if (is.null(kept[[1]])) NULL else as.call(list(op, kept[[1]])))
+  }
+  left <- kept[[1]]
+  right <- kept[[2]]
+  if (is.null(right)) return(left)
+  if (is.null(left)) {
+    return(if (identical(op, as.name("-"))) call("-", right) else right)
+  }
+  as.call(list(op, left, right))
 }
 
 #' Build model matrix from fixed effects formula
@@ -830,39 +682,32 @@ parse_shared <- function(shared, num_parsed, denom_parsed, data) {
     return(infer_shared_structure(num_parsed, denom_parsed))
   }
 
-  if (inherits(shared, "formula")) {
-    shared_text <- deparse(shared, width.cutoff = 500)
-    shared_text <- paste(shared_text, collapse = " ")
+  if (!inherits(shared, "formula")) {
+    stop("`shared` must be a formula or NULL", call. = FALSE)
+  }
+  if (length(shared) != 2L) {
+    stop("shared formula should be one-sided: ~ (1 | group)", call. = FALSE)
+  }
 
-    # ~ 0 or ~ -1 means no shared structure
-    if (grepl("^~\\s*(0|-1)\\s*$", shared_text)) {
-      warn_independence()
-      return(list(
-        type = "independent",
-        random_effects = list(),
-        warned = TRUE
-      ))
-    }
-
-    # Parse shared random effects (one-sided formula)
-    if (length(shared) == 2) {
-      rhs_text <- deparse(shared[[2]], width.cutoff = 500)
-      rhs_text <- paste(rhs_text, collapse = " ")
-    } else {
-      stop("shared formula should be one-sided: ~ (1 | group)", call. = FALSE)
-    }
-
-    shared_re <- extract_random_effects(rhs_text, data)
-
+  # ~ 0 or ~ -1 means no shared structure
+  tt <- stats::terms(shared)
+  if (length(attr(tt, "term.labels")) == 0L && attr(tt, "intercept") == 0L) {
+    warn_independence()
     return(list(
-      type = "explicit",
-      random_effects = shared_re,
-      warned = FALSE
+      type = "independent",
+      random_effects = list(),
+      warned = TRUE
     ))
   }
 
-  stop("`shared` must be a formula or NULL", call. = FALSE)
+  list(
+    type = "explicit",
+    random_effects = extract_random_effects(shared[[2]], data,
+                                            environment(shared)),
+    warned = FALSE
+  )
 }
+
 
 #' Infer shared structure from numerator and denominator formulas
 #'

@@ -36,10 +36,14 @@ where both processes share the same predictors and random effects;
 Inflated families carry optional \code{zi_formula} and \code{oi_formula} predictors.}
 
 \item{formula_num}{Optional one-sided formula for additional numerator
-predictors: \code{~ extra_terms}. Added to the main formula.}
+predictors: \code{~ extra_terms}. Added to the main formula. A two-sided
+formula is read the same way when its response is the numerator, and
+refused when it names another variable.}
 
-\item{formula_denom}{Optional formula for denominator. Required if main
-formula has single response. Can be \code{denom ~ predictors}.}
+\item{formula_denom}{Optional formula for the denominator. With the
+combined syntax, additional denominator predictors, read as \code{formula_num}
+is. Required if the main formula has a single response, and then names
+the denominator: \code{denom ~ predictors}.}
 
 \item{shared}{Formula specifying shared random effects structure:
 \code{NULL} (default) infers from matching random effects in both processes;

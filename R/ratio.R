@@ -842,7 +842,8 @@ prediction_design_info <- function(object) {
 #'
 #' Rebuilds each term's grouping factor the way the formula parser built it, so
 #' a level maps to the group the fit gave it, and rebuilds the slope covariates
-#' from the new data.
+#' from the new data on the design the fit recorded, so a slope with a
+#' data-dependent basis (`poly()`, `scale()`) keeps the training basis.
 #'
 #' @keywords internal
 prediction_re_design <- function(object, newdata, include_re, allow_new_levels) {
@@ -862,11 +863,12 @@ prediction_re_design <- function(object, newdata, include_re, allow_new_levels) 
     group_matrix[, t] <- prediction_group_index(term, object$data, newdata,
                                                 allow_new_levels)
     if (length(term$slope_vars %||% character(0)) > 0L) {
-      expanded <- expand_re_slopes(
-        strsplit(term$slope_vars_raw, " + ", fixed = TRUE)[[1]],
-        newdata, include_intercept = FALSE
-      )
-      slope_matrices[[t]] <- expanded$slope_matrix[, term$slope_vars, drop = FALSE]
+      if (is.null(term$slope_design)) {
+        stop("This fit does not carry the design of its random slopes ('",
+             term$original, "'); refit the model to predict on new data.",
+             call. = FALSE)
+      }
+      slope_matrices[[t]] <- design_matrix_newdata(term$slope_design, newdata)
     }
   }
 
