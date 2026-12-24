@@ -226,3 +226,18 @@ test_that("sim_ratiod works with random effects", {
   expect_s3_class(data, "ratiod_simdata")
   expect_true("group" %in% names(data$data) || "site" %in% names(data$data))
 })
+
+test_that("a family without a denominator process reports no denominator coefficients", {
+  for (family in list(ratiod_binomial(), ratiod_beta_binomial(),
+                      ratiod_poisson(), ratiod_negbin())) {
+    sim <- sim_ratiod(n = 20, family = family, beta_denom = c(1, 1), seed = 1)
+    expect_null(sim$true_params$beta_denom)
+    expect_named(coef(sim), c("num:(Intercept)", "num:x1"))
+
+    sbc <- sim_ratiod_sbc(n_sims = 2, n = 20, family = family, seed = 1)
+    expect_named(coef(sbc[[1]]), c("num:(Intercept)", "num:x1"))
+  }
+  sim <- sim_ratiod(n = 20, family = ratiod_negbin_negbin(), seed = 1)
+  expect_named(coef(sim), c("num:(Intercept)", "num:x1",
+                            "denom:(Intercept)", "denom:x1"))
+})

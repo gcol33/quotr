@@ -135,12 +135,12 @@ sim_ratiod <- function(n = 100,
     }
   }
 
-  if (is.null(beta_denom)) {
-    if (probability) {
-      beta_denom <- NULL  # Not used for binomial
-    } else {
-      beta_denom <- c(1.5, 0.2)  # log scale
-    }
+  # Trial counts and a known exposure are data: those families have no
+  # denominator process, so no denominator coefficients
+  if (probability || denom_dist == "fixed") {
+    beta_denom <- NULL
+  } else if (is.null(beta_denom)) {
+    beta_denom <- c(1.5, 0.2)  # log scale
   }
 
   # Build design matrix
