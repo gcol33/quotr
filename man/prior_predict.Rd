@@ -34,7 +34,8 @@ An object of class \code{ratiod_priorpred} holding \code{n} draws of the
 ratio, the numerator and the denominator at each of the \code{N} rows of
 \code{data}, which \link[=as.matrix.ratiod_priorpred]{as.matrix()} returns as
 \code{n} x \code{N} matrices, together with the parameter values each draw was
-generated from.
+generated from: \code{beta_num}, \code{beta_denom}, \code{sigma}, \code{phi_num}, \code{phi_denom}
+and, for an inflated family, \code{beta_zi} and \code{beta_oi}.
 
 \code{x}, invisibly
 }
@@ -50,6 +51,12 @@ Random-effect terms contribute at a standard deviation drawn from
 \code{priors$sigma}, one per intercept and one per slope column. Correlation
 between slopes within a term is not drawn, so a correlated term simulates
 at its marginal scales.
+
+For a zero-inflated, hurdle or one-inflated family the coefficients of the
+inflation probabilities are drawn from \code{priors$zi} on the designs the
+family's \code{zi_formula} and \code{oi_formula} give, and the numerator is drawn
+with that inflation. \code{mu_num} and \code{ratio} are those of the count or
+binomial process the inflation is applied to.
 }
 \examples{
 set.seed(1)

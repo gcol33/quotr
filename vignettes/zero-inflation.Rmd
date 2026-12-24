@@ -100,6 +100,8 @@ print(coef(summary(fit_zi)), digits = 3)
 
 The `zi_formula` argument of `ratiod_zi_binomial()` supplies the linear predictor for the zero-inflation probability (`beta_zi` above, on the logit scale). Use `zi_formula = ~ 1` for an intercept or include covariates that predict structural zeros.
 
+These coefficients take a Normal(0, 10) prior on the link scale. `ratiod_priors(zi = prior_normal(0, sd))` sets another scale, and `prior_predict()` draws the numerator with the inflation that prior implies.
+
 
 ## One-Inflated Binomial
 

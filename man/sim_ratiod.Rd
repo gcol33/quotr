@@ -19,7 +19,9 @@ sim_ratiod(
   n_groups = 10,
   n_per_group = NULL,
   spatial = NULL,
-  seed = NULL
+  seed = NULL,
+  beta_zi = NULL,
+  beta_oi = NULL
 )
 
 \method{print}{ratiod_simdata}(x, ...)
@@ -57,6 +59,14 @@ beta-binomial precision, or lognormal log-scale SD. Default 5.}
 
 \item{seed}{Random seed for reproducibility.}
 
+\item{beta_zi, beta_oi}{Coefficients of the zero-inflation (or hurdle) and
+one-inflation probabilities of an inflated family, on the link scale of
+the probability and in the column order of the design its \code{zi_formula}
+or \code{oi_formula} gives on \code{x1}, \code{x2} and \code{group} (an intercept when the
+formula is \code{NULL}). If NULL, the intercept is set for 20\% structural
+zeros (a hurdle family: 80\% positive counts) and 10\% structural ones,
+and every other coefficient is 0.}
+
 \item{x}{A ratiod_simdata object}
 
 \item{...}{Ignored}
@@ -69,7 +79,9 @@ beta-binomial precision, or lognormal log-scale SD. Default 5.}
 An object of class \code{ratiod_simdata}. \code{as.data.frame()} returns the
 simulated observations (columns \code{y_num}, \code{y_denom}, \code{x1}, \code{x2}, \code{group})
 and \code{coef()} the true fixed effects, named as \code{coef()} names the
-coefficients of a fit of \code{y_num | y_denom ~ x1}.
+coefficients of a fit of \code{y_num | y_denom ~ x1}. The inflation
+coefficients of an inflated family are in \code{true_params$beta_zi} and
+\code{true_params$beta_oi}.
 }
 \description{
 Generate simulated datasets from prior or posterior predictive distributions.
@@ -98,6 +110,14 @@ For \strong{poisson_gamma}:
 \item \code{y_num ~ Poisson(mu_num)}
 \item \code{y_denom ~ Gamma(shape, rate)} where \code{rate = shape / mu_denom}
 }
+
+For a \strong{zero-inflated}, \strong{hurdle} or \strong{one-inflated} family the
+numerator is drawn from its count or binomial distribution and the
+inflation is applied to it: a structural zero with probability
+\code{linkinv(X_zi \%*\% beta_zi)}, a hurdle whose positive counts (probability
+\code{linkinv(X_zi \%*\% beta_zi)}) come from the zero-truncated distribution, a
+structural one at the trial count with probability
+\code{linkinv(X_oi \%*\% beta_oi)}.
 }
 \examples{
 # Simulate CPUE-type data
@@ -124,6 +144,15 @@ sim_binom <- sim_ratiod(
   n_groups = 10,
   seed = 456
 )
+
+# Simulate zero-inflated counts: 30\% structural zeros
+sim_zi <- sim_ratiod(
+  n = 100,
+  family = ratiod_zi_poisson(),
+  beta_zi = qlogis(0.3),
+  seed = 789
+)
+mean(as.data.frame(sim_zi)$y_num == 0)
 
 \donttest{
 # Fit model to simulated data

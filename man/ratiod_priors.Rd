@@ -15,7 +15,8 @@ ratiod_priors(
   sigma_temporal = NULL,
   sigma_spatial = NULL,
   sigma_tvc = NULL,
-  sigma_svc = NULL
+  sigma_svc = NULL,
+  zi = NULL
 )
 
 \method{print}{ratiod_priors}(x, ...)
@@ -47,6 +48,10 @@ Default: \code{prior_pc(U = 3, alpha = 0.01)}.}
 \item{sigma_tvc, sigma_svc}{PC priors on varying-coefficient field SDs.
 Default: \code{prior_pc(U = 1, alpha = 0.01)}.}
 
+\item{zi}{Prior for the coefficients of a zero-inflation, hurdle or
+one-inflation probability, on the link scale of that probability.
+Default: \code{prior_normal(0, 10)}.}
+
 \item{x}{A \code{ratiod_priors} object from \code{\link[=ratiod_priors]{ratiod_priors()}}, or a single
 \code{ratiod_prior} from a \verb{prior_*()} constructor.}
 
@@ -62,8 +67,9 @@ priors for variance components and standard distributions for other parameters.
 }
 \details{
 The MCMC samplers (\code{mode = "hmc"}, \code{"ess"}, \code{"pg"}, \code{"gibbs"}, \code{"vi"},
-\code{"sghmc"}, \code{"sgld"}) evaluate a Normal prior with mean 0 on fixed effects,
-a Half-Cauchy prior on random-effect SDs and a Gamma prior on the dispersion
+\code{"sghmc"}, \code{"sgld"}) evaluate a Normal prior with mean 0 on fixed effects
+and on inflation coefficients, a Half-Cauchy prior on random-effect SDs and
+a Gamma prior on the dispersion
 parameter; a component specified with another family is refused when the
 model is fitted. The Laplace backend takes \code{prior_pc()} or
 \code{prior_half_normal()} on \code{sigma}. The constructors \code{prior_normal()},
@@ -86,6 +92,9 @@ ratiod_priors(sigma = prior_pc(U = 0.5, alpha = 0.01))
 
 # Informative prior for temporal correlation
 ratiod_priors(rho_temporal = prior_beta(5, 2))  # Prior mode at ~0.8
+
+# Tighter prior on the zero-inflation coefficients (logit scale)
+ratiod_priors(zi = prior_normal(0, 1.5))
 
 }
 \references{

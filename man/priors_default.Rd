@@ -35,6 +35,9 @@ about \code{rho = 0}.
 \item \strong{Spatial mixing (rho_spatial)}: Beta(1, 1), uniform on (0, 1).
 \item \strong{Temporal and areal field SDs}: PC prior, P(sigma > 3) = 0.01.
 \item \strong{Varying-coefficient field SDs}: PC prior, P(sigma > 1) = 0.01.
+\item \strong{Inflation coefficients (zi)}: Normal(0, 10) on the link scale of the
+zero-inflation, hurdle or one-inflation probability; shown for an
+inflated family.
 }
 }
 \examples{

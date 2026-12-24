@@ -29,5 +29,8 @@ c(
   "Spatial proportion (rho_spatial):",
   "  default",
   "",
+  "Inflation coefficients (zi):",
+  "  default",
+  "",
   "Components marked default take default_prior() when fitted."
 )

@@ -22,13 +22,22 @@ NULL
 #' @param phi_denom Denominator dispersion in the same parameterisation. Default 5.
 #' @param n_groups Number of random effect groups. Default 10.
 #' @param n_per_group Observations per group. If NULL, groups are unbalanced.
+#' @param beta_zi,beta_oi Coefficients of the zero-inflation (or hurdle) and
+#'   one-inflation probabilities of an inflated family, on the link scale of
+#'   the probability and in the column order of the design its `zi_formula`
+#'   or `oi_formula` gives on `x1`, `x2` and `group` (an intercept when the
+#'   formula is `NULL`). If NULL, the intercept is set for 20% structural
+#'   zeros (a hurdle family: 80% positive counts) and 10% structural ones,
+#'   and every other coefficient is 0.
 #' @param spatial Optional spatial structure specification.
 #' @param seed Random seed for reproducibility.
 #'
 #' @return An object of class `ratiod_simdata`. `as.data.frame()` returns the
 #'   simulated observations (columns `y_num`, `y_denom`, `x1`, `x2`, `group`)
 #'   and `coef()` the true fixed effects, named as `coef()` names the
-#'   coefficients of a fit of `y_num | y_denom ~ x1`.
+#'   coefficients of a fit of `y_num | y_denom ~ x1`. The inflation
+#'   coefficients of an inflated family are in `true_params$beta_zi` and
+#'   `true_params$beta_oi`.
 #'
 #' @details
 #' The simulation generates data according to the ratio model structure:
@@ -46,6 +55,14 @@ NULL
 #' For **poisson_gamma**:
 #' - `y_num ~ Poisson(mu_num)`
 #' - `y_denom ~ Gamma(shape, rate)` where `rate = shape / mu_denom`
+#'
+#' For a **zero-inflated**, **hurdle** or **one-inflated** family the
+#' numerator is drawn from its count or binomial distribution and the
+#' inflation is applied to it: a structural zero with probability
+#' `linkinv(X_zi %*% beta_zi)`, a hurdle whose positive counts (probability
+#' `linkinv(X_zi %*% beta_zi)`) come from the zero-truncated distribution, a
+#' structural one at the trial count with probability
+#' `linkinv(X_oi %*% beta_oi)`.
 #'
 #' @examples
 #' # Simulate CPUE-type data
@@ -73,6 +90,15 @@ NULL
 #'   seed = 456
 #' )
 #'
+#' # Simulate zero-inflated counts: 30% structural zeros
+#' sim_zi <- sim_ratiod(
+#'   n = 100,
+#'   family = ratiod_zi_poisson(),
+#'   beta_zi = qlogis(0.3),
+#'   seed = 789
+#' )
+#' mean(as.data.frame(sim_zi)$y_num == 0)
+#'
 #' \donttest{
 #' # Fit model to simulated data
 #' fit <- tratio(
@@ -98,12 +124,14 @@ sim_ratiod <- function(n = 100,
                        n_groups = 10,
                        n_per_group = NULL,
                        spatial = NULL,
-                       seed = NULL) {
+                       seed = NULL,
+                       beta_zi = NULL,
+                       beta_oi = NULL) {
 
   if (!is.null(seed)) set.seed(seed)
 
   spec <- MODEL_TYPES[[get_hmc_model_type(family)]]
-  num_dist <- family$numerator$distribution
+  num_dist <- spec$distributions[["num"]]
   denom_dist <- spec$distributions[["denom"]]
   probability <- identical(spec$responses[["denom"]], "trials")
   linkinv_num <- pp_linkinv(family$numerator$link %||% "log")
@@ -150,6 +178,23 @@ sim_ratiod <- function(n = 100,
   # Generate random effects (shared between num and denom)
   re <- rnorm(n_groups, 0, sigma_re)
 
+  inflation <- sim_inflation_design(family, x1, x2, group, n_groups)
+  inflation_type <- inflation$type %||% "none"
+  if (is.null(inflation)) {
+    if (!is.null(beta_zi) || !is.null(beta_oi)) {
+      stop("`beta_zi` and `beta_oi` belong to an inflated family; ",
+           family$name, " has no inflation.", call. = FALSE)
+    }
+    prob <- NULL
+  } else {
+    beta_zi <- sim_inflation_coefficients(beta_zi, inflation$X_zi, "beta_zi",
+                                          inflation$link_zi,
+                                          if (inflation$hurdle) 0.8 else 0.2)
+    beta_oi <- sim_inflation_coefficients(beta_oi, inflation$X_oi, "beta_oi",
+                                          inflation$link_oi, 0.1)
+    prob <- inflation_probabilities(inflation, beta_zi, beta_oi)
+  }
+
   # Compute linear predictors
   eta_num <- as.numeric(X %*% beta_num) + re[group]
 
@@ -160,9 +205,11 @@ sim_ratiod <- function(n = 100,
   mu_num <- linkinv_num(eta_num)
   if (probability) {
     y_denom <- sample(10:50, n, replace = TRUE)
-    y_num <- pp_rdist(num_dist, mu_num, phi_num, trials = y_denom)
+    y_num <- pp_rnum(num_dist, inflation_type, mu_num, phi_num,
+                     trials = y_denom, prob$zi, prob$oi)
   } else {
-    y_num <- pp_rdist(num_dist, mu_num, phi_num)
+    y_num <- pp_rnum(num_dist, inflation_type, mu_num, phi_num,
+                     pi_zi = prob$zi, pi_oi = prob$oi)
     if (denom_dist == "fixed") {
       y_denom <- rep(1, n)
     } else {
@@ -191,6 +238,8 @@ sim_ratiod <- function(n = 100,
   true_params <- list(
     beta_num = beta_num,
     beta_denom = beta_denom,
+    beta_zi = beta_zi,
+    beta_oi = beta_oi,
     sigma_re = sigma_re,
     re = re
   )
@@ -212,6 +261,65 @@ sim_ratiod <- function(n = 100,
 }
 
 
+#' Inflation design of a simulated data set
+#'
+#' Builds the designs of the family's `zi_formula` and `oi_formula` on the
+#' simulated covariates. `group` carries all `n_groups` levels, so the design
+#' has the same columns whichever groups a draw happens to hold.
+#'
+#' @param family A `ratiod_family` object.
+#' @param x1,x2,group Simulated covariates and group indices.
+#' @param n_groups Number of groups.
+#' @return `NULL` for a family without inflation; otherwise an
+#'   `inflation_design()` with `hurdle`, whether the zero component is a
+#'   hurdle.
+#' @keywords internal
+sim_inflation_design <- function(family, x1, x2, group, n_groups) {
+  covariates <- data.frame(x1 = x1, x2 = x2,
+                           group = factor(group, levels = seq_len(n_groups)))
+  design <- inflation_design(family, covariates)
+  if (is.null(design)) return(NULL)
+  design$hurdle <- identical(family$zi_type, "hurdle")
+  design
+}
+
+
+#' Inflation coefficients of a simulation
+#'
+#' @param beta Coefficients given, or `NULL` for the default: an intercept at
+#'   `probability` and every other coefficient 0.
+#' @param X Design of the inflation probability, or `NULL` when the family
+#'   has none.
+#' @param arg Argument name, for error messages.
+#' @param link Link of the probability.
+#' @param probability Default probability at the intercept.
+#' @return Coefficient vector named by the columns of `X`, or `NULL`.
+#' @keywords internal
+sim_inflation_coefficients <- function(beta, X, arg, link, probability) {
+  if (is.null(X)) {
+    if (!is.null(beta)) {
+      stop("`", arg, "` is given, but the family has no such inflation ",
+           "component.", call. = FALSE)
+    }
+    return(NULL)
+  }
+  if (is.null(beta)) {
+    intercept <- colnames(X) %in% paste0("(Intercept)", c("", "_zi", "_oi"))
+    if (!any(intercept)) {
+      stop("`", arg, "` is needed: the inflation formula has no intercept ",
+           "to set a default probability on.", call. = FALSE)
+    }
+    beta <- ifelse(intercept, pp_linkfun(link)(probability), 0)
+  }
+  if (!is.numeric(beta) || length(beta) != ncol(X) || !all(is.finite(beta))) {
+    stop(sprintf("`%s` must hold %d finite coefficient%s: %s", arg, ncol(X),
+                 if (ncol(X) == 1L) "" else "s",
+                 paste(colnames(X), collapse = ", ")), call. = FALSE)
+  }
+  stats::setNames(as.numeric(beta), colnames(X))
+}
+
+
 #' @rdname sim_ratiod
 #' @param x A ratiod_simdata object
 #' @param ... Ignored
@@ -230,6 +338,12 @@ print.ratiod_simdata <- function(x, ...) {
   cat("  beta_num:", paste(round(x$true_params$beta_num, 3), collapse = ", "), "\n")
   if (!is.null(x$true_params$beta_denom)) {
     cat("  beta_denom:", paste(round(x$true_params$beta_denom, 3), collapse = ", "), "\n")
+  }
+  for (nm in c("beta_zi", "beta_oi")) {
+    if (!is.null(x$true_params[[nm]])) {
+      cat("  ", nm, ": ", paste(round(x$true_params[[nm]], 3), collapse = ", "),
+          "\n", sep = "")
+    }
   }
   cat("  sigma_re:", round(x$true_params$sigma_re, 3), "\n")
 
@@ -275,7 +389,9 @@ coef.ratiod_simdata <- function(object, ...) {
 #' @param n_sims Number of simulations to run.
 #' @param n Number of observations per simulation.
 #' @param family A tulpaRatio family object.
-#' @param priors Prior specification for parameter generation.
+#' @param priors Prior specification for parameter generation. The
+#'   inflation coefficients of an inflated family are drawn from its `zi`
+#'   component.
 #' @param n_groups Number of random effect groups.
 #' @param seed Random seed.
 #'
@@ -320,10 +436,18 @@ sim_ratiod_sbc <- function(n_sims = 100,
 
   if (!is.null(seed)) set.seed(seed)
 
-  priors <- fill_priors(priors, get_hmc_model_type(family))
+  model_type <- get_hmc_model_type(family)
+  priors <- fill_priors(priors, model_type)
 
-  num_dist <- family$numerator$distribution
-  denom_dist <- family$denominator$distribution
+  distributions <- MODEL_TYPES[[model_type]]$distributions
+  num_dist <- distributions[["num"]]
+  denom_dist <- distributions[["denom"]]
+
+  # The inflation designs have the same columns in every simulation, so their
+  # sizes are read off one row per group
+  inflation <- sim_inflation_design(family, x1 = rep(0, n_groups),
+                                    x2 = rep(0L, n_groups),
+                                    group = seq_len(n_groups), n_groups)
 
   sims <- vector("list", n_sims)
 
@@ -335,6 +459,8 @@ sim_ratiod_sbc <- function(n_sims = 100,
 
     phi_num <- if (pp_has_dispersion(num_dist)) pp_draw_prior(priors$phi, 1) else NA_real_
     phi_denom <- if (pp_has_dispersion(denom_dist)) pp_draw_prior(priors$phi, 1) else NA_real_
+    beta_zi <- if (!is.null(inflation$X_zi)) pp_draw_inflation(inflation$X_zi, priors$zi, 1L)[1, ]
+    beta_oi <- if (!is.null(inflation$X_oi)) pp_draw_inflation(inflation$X_oi, priors$zi, 1L)[1, ]
 
     # Simulate data with these parameters
     sims[[i]] <- sim_ratiod(
@@ -345,7 +471,9 @@ sim_ratiod_sbc <- function(n_sims = 100,
       sigma_re = sigma_re,
       phi_num = phi_num,
       phi_denom = phi_denom,
-      n_groups = n_groups
+      n_groups = n_groups,
+      beta_zi = beta_zi,
+      beta_oi = beta_oi
     )
   }
 

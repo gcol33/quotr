@@ -311,3 +311,43 @@ test_that("a normal prior needs one finite mean", {
   expect_equal(prior_normal(-2, 1)$mean, -2)
   expect_error(prior_pc(1, NA), "alpha")
 })
+
+test_that("the prior on inflation coefficients reaches the samplers", {
+  expect_identical(tulpaRatio:::sampler_priors(NULL, "binomial")$zi_prior_sd, 10)
+  expect_identical(
+    tulpaRatio:::sampler_priors(ratiod_priors(zi = prior_normal(0, 1.5)),
+                                "binomial")$zi_prior_sd, 1.5)
+  expect_error(
+    tulpaRatio:::sampler_priors(ratiod_priors(zi = prior_normal(1, 2)), "binomial"),
+    "prior_normal\\(0, sd\\) on `zi`")
+  expect_error(
+    tulpaRatio:::sampler_priors(ratiod_priors(zi = prior_half_normal(1)), "binomial"),
+    "prior_normal\\(0, sd\\) on `zi`")
+  expect_error(ratiod_priors(zi = 10), "'zi' must be a prior object")
+
+  expect_output(print(ratiod_priors(zi = prior_normal(0, 1.5))),
+                "Inflation coefficients \\(zi\\):\\s+Normal\\(0\\.00, 1\\.50\\)")
+  expect_true(any(grepl("Inflation coefficients",
+                        capture.output(priors_default(ratiod_zi_binomial())))))
+  expect_false(any(grepl("Inflation coefficients",
+                         capture.output(priors_default(ratiod_binomial())))))
+})
+
+test_that("a tight inflation prior holds the fitted zero-inflation coefficient at zero", {
+  skip_on_cran()
+  set.seed(21)
+  n <- 150
+  df <- data.frame(trials = rep(12L, n), x = rnorm(n))
+  df$y <- ifelse(runif(n) < 0.7, 0L, rbinom(n, 12, 0.6))
+  fit <- function(priors) {
+    draws <- as.matrix(tratio(y | trials ~ x, data = df, family = ratiod_zi_binomial(),
+                              priors = priors,
+                              control = list(iter = 600, chains = 1, seed = 1))$draws)
+    draws[, "beta_zi[1]"]
+  }
+  free <- fit(NULL)
+  held <- fit(ratiod_priors(zi = prior_normal(0, 0.05)))
+  expect_gt(mean(free), 0.4)
+  expect_lt(abs(mean(held)), 0.15)
+  expect_lt(sd(held), 0.06)
+})

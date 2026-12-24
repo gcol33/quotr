@@ -23,7 +23,9 @@ sim_ratiod_sbc(
 
 \item{family}{A tulpaRatio family object.}
 
-\item{priors}{Prior specification for parameter generation.}
+\item{priors}{Prior specification for parameter generation. The
+inflation coefficients of an inflated family are drawn from its \code{zi}
+component.}
 
 \item{n_groups}{Number of random effect groups.}
 

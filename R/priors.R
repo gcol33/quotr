@@ -28,14 +28,18 @@ FIELD_SCALE_PRIORS <- list(
 #'   multi-scale short-term arm; each block's own `rho_prior` overrides it.
 #' @param rho_spatial Prior for spatial proportion (BYM2). Default:
 #'   `prior_beta(1, 1)` (uniform).
+#' @param zi Prior for the coefficients of a zero-inflation, hurdle or
+#'   one-inflation probability, on the link scale of that probability.
+#'   Default: `prior_normal(0, 10)`.
 #'
 #' @return A `ratiod_priors` object. A component left `NULL` takes its
 #'   default, the same for every sampler and for [prior_predict()].
 #'
 #' @details
 #' The MCMC samplers (`mode = "hmc"`, `"ess"`, `"pg"`, `"gibbs"`, `"vi"`,
-#' `"sghmc"`, `"sgld"`) evaluate a Normal prior with mean 0 on fixed effects,
-#' a Half-Cauchy prior on random-effect SDs and a Gamma prior on the dispersion
+#' `"sghmc"`, `"sgld"`) evaluate a Normal prior with mean 0 on fixed effects
+#' and on inflation coefficients, a Half-Cauchy prior on random-effect SDs and
+#' a Gamma prior on the dispersion
 #' parameter; a component specified with another family is refused when the
 #' model is fitted. The Laplace backend takes `prior_pc()` or
 #' `prior_half_normal()` on `sigma`. The constructors `prior_normal()`,
@@ -64,6 +68,9 @@ FIELD_SCALE_PRIORS <- list(
 #' # Informative prior for temporal correlation
 #' ratiod_priors(rho_temporal = prior_beta(5, 2))  # Prior mode at ~0.8
 #'
+#' # Tighter prior on the zero-inflation coefficients (logit scale)
+#' ratiod_priors(zi = prior_normal(0, 1.5))
+#'
 #' @export
 ratiod_priors <- function(
     beta = NULL,
@@ -74,7 +81,8 @@ ratiod_priors <- function(
     sigma_temporal = NULL,
     sigma_spatial = NULL,
     sigma_tvc = NULL,
-    sigma_svc = NULL
+    sigma_svc = NULL,
+    zi = NULL
 ) {
 
   scales <- list(sigma_temporal = sigma_temporal, sigma_spatial = sigma_spatial,
@@ -93,6 +101,7 @@ ratiod_priors <- function(
   if (!is.null(phi)) validate_prior(phi, "phi")
   if (!is.null(rho_temporal)) validate_prior(rho_temporal, "rho_temporal")
   if (!is.null(rho_spatial)) validate_prior(rho_spatial, "rho_spatial")
+  if (!is.null(zi)) validate_prior(zi, "zi")
 
   structure(
     list(
@@ -102,7 +111,8 @@ ratiod_priors <- function(
       rho_temporal = rho_temporal,
       rho_spatial = rho_spatial,
       sigma_temporal = sigma_temporal, sigma_spatial = sigma_spatial,
-      sigma_tvc = sigma_tvc, sigma_svc = sigma_svc
+      sigma_tvc = sigma_tvc, sigma_svc = sigma_svc,
+      zi = zi
     ),
     class = "ratiod_priors"
   )
@@ -401,8 +411,8 @@ prior_pc <- function(U = 1, alpha = 0.01) {
 #' (the negative binomial and beta-binomial families).
 #'
 #' @param component One of `"beta"`, `"sigma"`, `"phi"`, `"rho_temporal"`,
-#'   `"rho_spatial"`, `"sigma_temporal"`, `"sigma_spatial"`, `"sigma_tvc"`,
-#'   `"sigma_svc"`.
+#'   `"rho_spatial"`, `"zi"`, `"sigma_temporal"`, `"sigma_spatial"`,
+#'   `"sigma_tvc"`, `"sigma_svc"`.
 #' @param model_type The family's model type, as `get_hmc_model_type()`
 #'   returns it.
 #' @return A `ratiod_prior` object.
@@ -417,6 +427,7 @@ default_prior <- function(component, model_type = NULL) {
     phi = do.call(prior_gamma, as.list(MODEL_TYPES[[model_type %||% "negbin_negbin"]]$phi_prior)),
     rho_temporal = prior_beta(2, 2),
     rho_spatial = prior_beta(1, 1),
+    zi = prior_normal(0, 10),
     stop(sprintf("Unknown prior component '%s'", component), call. = FALSE)
   )
 }
@@ -435,7 +446,7 @@ fill_priors <- function(priors, model_type = NULL) {
                 "svc_tau_shape", "svc_tau_rate")
   if (any(names(priors) %in% obsolete))
     stop("Precision Gamma priors have been removed; use sigma_temporal, sigma_spatial, sigma_tvc or sigma_svc = prior_pc(U, alpha).", call. = FALSE)
-  for (nm in c("beta", "sigma", "phi", "rho_temporal", "rho_spatial",
+  for (nm in c("beta", "sigma", "phi", "rho_temporal", "rho_spatial", "zi",
                names(FIELD_SCALE_PRIORS))) {
     if (is.null(priors[[nm]])) priors[[nm]] <- default_prior(nm, model_type)
   }
@@ -447,7 +458,8 @@ fill_priors <- function(priors, model_type = NULL) {
 #' Translates a [ratiod_priors()] specification into the scalars the MCMC
 #' samplers take: the Normal SD on fixed effects (mean 0), the Half-Cauchy
 #' scale on random-effect SDs and the Gamma shape and rate on the dispersion
-#' parameter, plus the PC field-scale anchors and zero-inflation priors. A component
+#' parameter and the Normal SD on inflation coefficients (mean 0), plus the PC
+#' field-scale anchors. A component
 #' in a family the samplers do not implement is refused, since fitting under
 #' another prior than the one asked for would go unnoticed.
 #'
@@ -481,6 +493,9 @@ sampler_priors <- function(priors, model_type) {
       p$rho_spatial$alpha != 1 || p$rho_spatial$beta != 1) {
     refuse("rho_spatial", "prior_beta(1, 1)")
   }
+  if (!identical(p$zi$distribution, "normal") || p$zi$mean != 0) {
+    refuse("zi", "prior_normal(0, sd)")
+  }
   anchors <- unlist(lapply(names(FIELD_SCALE_PRIORS), function(nm) {
     prefix <- paste0(FIELD_SCALE_PRIORS[[nm]]$prefix, "_sigma_prior_")
     stats::setNames(list(p[[nm]]$U, p[[nm]]$alpha), paste0(prefix, c("U", "alpha")))
@@ -491,7 +506,7 @@ sampler_priors <- function(priors, model_type) {
     phi_shape = p$phi$shape,
     phi_rate = p$phi$rate,
     rho_temporal = p$rho_temporal,
-    zi_prior_sd = 10.0
+    zi_prior_sd = p$zi$sd
   ), anchors)
 }
 
@@ -506,7 +521,8 @@ print.ratiod_priors <- function(x, ...) {
   field_labels <- vapply(FIELD_SCALE_PRIORS, `[[`, character(1), "label")
   labels <- c(beta = "Fixed effects", sigma = "Random effect SD",
               phi = "Overdispersion", rho_temporal = "Temporal autocorrelation",
-              field_labels, rho_spatial = "Spatial proportion")
+              field_labels, rho_spatial = "Spatial proportion",
+              zi = "Inflation coefficients")
   for (nm in names(labels)) {
     cat(labels[[nm]], " (", nm, "):\n", sep = "")
     print_prior(x[[nm]], indent = "  ")
@@ -570,6 +586,9 @@ print_prior <- function(prior, indent = "") {
 #' - **Spatial mixing (rho_spatial)**: Beta(1, 1), uniform on (0, 1).
 #' - **Temporal and areal field SDs**: PC prior, P(sigma > 3) = 0.01.
 #' - **Varying-coefficient field SDs**: PC prior, P(sigma > 1) = 0.01.
+#' - **Inflation coefficients (zi)**: Normal(0, 10) on the link scale of the
+#'   zero-inflation, hurdle or one-inflation probability; shown for an
+#'   inflated family.
 #'
 #' @examples
 #' priors_default(ratiod_negbin_negbin())
@@ -612,6 +631,11 @@ priors_default <- function(family = NULL, spatial = FALSE, temporal = FALSE) {
     cat(sprintf("  none (%s)\n", family$name))
   } else {
     print_prior(defaults$phi, indent = "  ")
+  }
+
+  if (!is.null(family) && !is.null(family_inflation_spec(family))) {
+    cat("Inflation coefficients (zi):\n")
+    print_prior(defaults$zi, indent = "  ")
   }
 
   if (temporal) {

@@ -232,3 +232,88 @@ test_that("print reports the family, the draw count and the ratio quantiles", {
   expect_true(any(grepl("Implied ratio", out)))
   expect_invisible(print(pp))
 })
+
+inflated_families <- function() {
+  list(
+    ratiod_zi_poisson(), ratiod_zi_negbin(), ratiod_hurdle_poisson(),
+    ratiod_hurdle_negbin(), ratiod_zi_binomial(), ratiod_hurdle_binomial(),
+    ratiod_oi_binomial(), ratiod_zoi_binomial()
+  )
+}
+
+test_that("prior_predict draws from every inflated family", {
+  for (fam in inflated_families()) {
+    binomial <- identical(fam$denominator$distribution, "fixed")
+    df <- if (binomial) pp_trial_data() else pp_data()
+    f <- if (binomial) detections | trials ~ x else count | total ~ x
+    set.seed(31)
+    pp <- prior_predict(f, family = fam, data = df,
+                        priors = ratiod_priors(beta = prior_normal(0, 0.5)),
+                        n = 20)
+
+    expect_equal(dim(pp$y_num), c(20L, 40L), info = fam$name)
+    expect_true(all(is.finite(pp$y_num) & pp$y_num >= 0), info = fam$name)
+    expect_true(all(pp$y_num == floor(pp$y_num)), info = fam$name)
+    if (binomial) expect_true(all(pp$y_num <= 10), info = fam$name)
+
+    has_zi <- !identical(fam$zi_type, "one_inflated")
+    has_oi <- isTRUE(fam$one_inflated)
+    expect_equal(dim(pp$beta_zi), c(20L, as.integer(has_zi)), info = fam$name)
+    expect_equal(dim(pp$beta_oi), c(20L, as.integer(has_oi)), info = fam$name)
+  }
+})
+
+test_that("prior_predict applies the inflation at the drawn probabilities", {
+  # A prior concentrated at logit(p) = -1 fixes the inflation probability
+  p <- plogis(-1)
+  priors <- ratiod_priors(beta = prior_normal(0, 0.01), zi = prior_normal(-1, 0.01))
+  draw <- function(fam, df, f) {
+    set.seed(32)
+    prior_predict(f, family = fam, data = df, priors = priors, n = 300)$y_num
+  }
+  counts <- pp_data()
+  trials <- pp_trial_data()
+
+  y <- draw(ratiod_zi_poisson(), counts, count | total ~ 1)
+  expect_equal(mean(y == 0), p + (1 - p) * exp(-1), tolerance = 0.03)
+
+  y <- draw(ratiod_hurdle_poisson(), counts, count | total ~ 1)
+  expect_equal(mean(y == 0), 1 - p, tolerance = 0.03)
+
+  y <- draw(ratiod_hurdle_binomial(), trials, detections | trials ~ 1)
+  expect_equal(mean(y == 0), 1 - p, tolerance = 0.03)
+
+  y <- draw(ratiod_zi_binomial(), trials, detections | trials ~ 1)
+  expect_equal(mean(y == 0), p + (1 - p) * 0.5^10, tolerance = 0.03)
+
+  y <- draw(ratiod_oi_binomial(), trials, detections | trials ~ 1)
+  expect_equal(mean(y == 10), p + (1 - p) * 0.5^10, tolerance = 0.03)
+
+  y <- draw(ratiod_zoi_binomial(), trials, detections | trials ~ 1)
+  expect_equal(mean(y == 0), p + (1 - p) * (1 - p) * 0.5^10, tolerance = 0.03)
+  expect_equal(mean(y == 10), (1 - p) * (p + (1 - p) * 0.5^10), tolerance = 0.03)
+})
+
+test_that("prior_predict reads the inflation design and its prior", {
+  df <- pp_trial_data()
+  set.seed(33)
+  pp <- prior_predict(detections | trials ~ x,
+                      family = ratiod_zoi_binomial(zi_formula = ~ x, oi_formula = ~ site),
+                      data = df, n = 400)
+  expect_identical(colnames(pp$beta_zi), c("(Intercept)", "x"))
+  expect_equal(ncol(pp$beta_oi), nlevels(df$site))
+  # The default is the Normal(0, 10) the samplers put on these coefficients
+  expect_equal(sd(pp$beta_zi), 10, tolerance = 0.1)
+
+  set.seed(33)
+  tight <- prior_predict(detections | trials ~ x, family = ratiod_zi_binomial(),
+                         data = df, priors = ratiod_priors(zi = prior_normal(0, 0.5)),
+                         n = 400)
+  expect_equal(sd(tight$beta_zi), 0.5, tolerance = 0.1)
+
+  expect_error(
+    prior_predict(detections | trials ~ x,
+                  family = ratiod_zi_binomial(zi_formula = ~ absent),
+                  data = df, n = 5),
+    "absent")
+})

@@ -46,6 +46,7 @@ posterior_predict.ratiod_fit <- function(object, ndraws = NULL, ...) {
   denom_dist <- family$denominator$distribution
 
   zi_type <- object$zi$type %||% "none"
+  pi_zi <- pi_oi <- NULL
   if (!identical(zi_type, "none")) {
     num_dist <- inflation_base_distribution(zi_type)
     draws_mat <- as.matrix(object$draws)
@@ -87,12 +88,9 @@ posterior_predict.ratiod_fit <- function(object, ndraws = NULL, ...) {
 
   for (k in seq_along(idx)) {
     s <- idx[k]
-    y_num_rep[k, ] <- pp_rdist(num_dist, mu_num[s, ], disp_num[s], trials)
-    if (!identical(zi_type, "none")) {
-      y_num_rep[k, ] <- pp_inflate(zi_type, y_num_rep[k, ], mu_num[s, ],
-                                   disp_num[s], trials, pi_zi[s, ],
-                                   if (!is.null(pi_oi)) pi_oi[s, ])
-    }
+    y_num_rep[k, ] <- pp_rnum(num_dist, zi_type, mu_num[s, ], disp_num[s],
+                              trials, if (!is.null(pi_zi)) pi_zi[s, ],
+                              if (!is.null(pi_oi)) pi_oi[s, ])
     y_denom_rep[k, ] <- if (denom_fixed) {
       observed$y_denom
     } else {

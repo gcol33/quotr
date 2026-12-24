@@ -25,6 +25,47 @@ family_inflation_spec <- function(family) {
 }
 
 
+#' Inflation component of a family on a data frame
+#'
+#' @param family A `ratiod_family` object.
+#' @param data Data frame holding the variables of the family's `zi_formula`
+#'   and `oi_formula`.
+#' @return `NULL` for a family without inflation. Otherwise a list with the
+#'   inflation `type`, the designs `X_zi` and `X_oi` of the zero (or hurdle)
+#'   and one-inflation probabilities, `NULL` where the type has none, and
+#'   their links `link_zi` and `link_oi`.
+#' @keywords internal
+inflation_design <- function(family, data) {
+  zi <- validate_zi(family_inflation_spec(family), data)
+  if (is.null(zi)) return(NULL)
+  info <- prepare_zi_for_hmc(zi, data, nrow(data))
+  links <- family_links(family, get_hmc_model_type(family))
+  list(type = info$type,
+       X_zi = if (info$p_zi > 0L) info$X_zi,
+       X_oi = if (info$p_oi > 0L) info$X_oi,
+       link_zi = links$zi,
+       link_oi = links$oi)
+}
+
+
+#' Inflation probabilities at given coefficients
+#'
+#' @param design An `inflation_design()`.
+#' @param beta_zi,beta_oi Coefficients of the two designs, on the link scale.
+#' @return List with the probabilities `zi` and `oi` at each row, `NULL`
+#'   where the type has none: the structural-zero probability of a
+#'   zero-inflated family, the probability of a positive count of a hurdle
+#'   family, the structural-one probability.
+#' @keywords internal
+inflation_probabilities <- function(design, beta_zi, beta_oi) {
+  prob <- function(X, beta, link) {
+    if (!is.null(X)) pp_linkinv(link)(as.numeric(X %*% beta))
+  }
+  list(zi = prob(design$X_zi, beta_zi, design$link_zi),
+       oi = prob(design$X_oi, beta_oi, design$link_oi))
+}
+
+
 #' Print an inflation specification
 #' @keywords internal
 #' @noRd

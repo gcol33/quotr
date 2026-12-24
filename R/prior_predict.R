@@ -105,6 +105,36 @@ pp_rdist <- function(distribution, mu, disp, trials = NULL) {
   )
 }
 
+#' Draw a numerator response, inflation included
+#'
+#' @param distribution Count or binomial distribution of the numerator arm
+#' @param inflation Inflation type, `"none"` for a family without one
+#' @param mu,disp,trials As for `pp_rdist()`
+#' @param pi_zi,pi_oi Inflation probabilities at each observation, as
+#'   `pp_inflate()` reads them
+#' @return Numeric vector the length of `mu`
+#' @keywords internal
+pp_rnum <- function(distribution, inflation, mu, disp, trials = NULL,
+                    pi_zi = NULL, pi_oi = NULL) {
+  y <- pp_rdist(distribution, mu, disp, trials)
+  if (identical(inflation, "none")) return(y)
+  pp_inflate(inflation, y, mu, disp, trials, pi_zi, pi_oi)
+}
+
+#' Draw inflation coefficients from their prior
+#'
+#' @param X Design of an inflation probability, or `NULL` when the family has
+#'   none
+#' @param prior Prior on its coefficients
+#' @param n Number of draws
+#' @return An `n`-row matrix with one column per column of `X`
+#' @keywords internal
+pp_draw_inflation <- function(X, prior, n) {
+  p <- if (is.null(X)) 0L else ncol(X)
+  if (p == 0L) return(matrix(numeric(0), n, 0L))
+  matrix(pp_draw_prior(prior, n * p), n, p, dimnames = list(NULL, colnames(X)))
+}
+
 #' Random-effect contribution to a linear predictor
 #'
 #' Draws one standard deviation per term from `sigma_prior`, then the group
@@ -170,6 +200,12 @@ pp_has_dispersion <- function(distribution) {
 #' between slopes within a term is not drawn, so a correlated term simulates
 #' at its marginal scales.
 #'
+#' For a zero-inflated, hurdle or one-inflated family the coefficients of the
+#' inflation probabilities are drawn from `priors$zi` on the designs the
+#' family's `zi_formula` and `oi_formula` give, and the numerator is drawn
+#' with that inflation. `mu_num` and `ratio` are those of the count or
+#' binomial process the inflation is applied to.
+#'
 #' @param formula A model formula, using the combined `num | denom ~ x` syntax
 #'   or a single response with `formula_denom` supplied through
 #'   [ratiod_formula()].
@@ -185,7 +221,8 @@ pp_has_dispersion <- function(distribution) {
 #'   ratio, the numerator and the denominator at each of the `N` rows of
 #'   `data`, which [as.matrix()][as.matrix.ratiod_priorpred] returns as
 #'   `n` x `N` matrices, together with the parameter values each draw was
-#'   generated from.
+#'   generated from: `beta_num`, `beta_denom`, `sigma`, `phi_num`, `phi_denom`
+#'   and, for an inflated family, `beta_zi` and `beta_oi`.
 #'
 #' @examples
 #' set.seed(1)
@@ -235,7 +272,8 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
     stop("`priors` must be a ratiod_priors object (see ratiod_priors())",
          call. = FALSE)
   }
-  priors <- fill_priors(priors, get_hmc_model_type(family))
+  model_type <- get_hmc_model_type(family)
+  priors <- fill_priors(priors, model_type)
 
   # The parser reads the response columns to size and name things. Nothing
   # about the prior predictive distribution depends on their values, so a
@@ -250,8 +288,11 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
   X_denom <- parsed$denominator$X
   N <- nrow(X_num)
 
-  num_dist <- family$numerator$distribution
-  denom_dist <- family$denominator$distribution
+  distributions <- MODEL_TYPES[[model_type]]$distributions
+  num_dist <- distributions[["num"]]
+  denom_dist <- distributions[["denom"]]
+  inflation <- inflation_design(family, data)
+  inflation_type <- inflation$type %||% "none"
   num_linkinv <- pp_linkinv(family$numerator$link)
   denom_fixed <- identical(denom_dist, "fixed")
   denom_linkinv <- if (denom_fixed) NULL else pp_linkinv(family$denominator$link)
@@ -302,6 +343,9 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
   phi_denom <- if (!denom_fixed && pp_has_dispersion(denom_dist))
     pp_draw_prior(priors$phi, n) else rep(NA_real_, n)
 
+  beta_zi <- pp_draw_inflation(inflation$X_zi, priors$zi, n)
+  beta_oi <- pp_draw_inflation(inflation$X_oi, priors$zi, n)
+
   mu_num <- matrix(NA_real_, n, N)
   mu_denom <- matrix(NA_real_, n, N)
   y_num <- matrix(NA_real_, n, N)
@@ -319,7 +363,11 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
 
     mu_num[s, ] <- num_linkinv(eta_num)
     if (!is.null(exposure)) mu_num[s, ] <- mu_num[s, ] * exposure
-    y_num[s, ] <- pp_rdist(num_dist, mu_num[s, ], phi_num[s], trials)
+    prob <- if (!is.null(inflation)) {
+      inflation_probabilities(inflation, beta_zi[s, ], beta_oi[s, ])
+    }
+    y_num[s, ] <- pp_rnum(num_dist, inflation_type, mu_num[s, ], phi_num[s],
+                          trials, prob$zi, prob$oi)
 
     if (denom_fixed) {
       mu_denom[s, ] <- fixed_denom
@@ -356,6 +404,8 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
       mu_denom = mu_denom,
       beta_num = beta_num,
       beta_denom = beta_denom,
+      beta_zi = beta_zi,
+      beta_oi = beta_oi,
       sigma = sigma,
       phi_num = phi_num,
       phi_denom = phi_denom,
