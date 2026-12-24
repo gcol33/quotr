@@ -1756,6 +1756,10 @@ gp_scale_coords <- function(coords, scale_coords) {
 #' @rdname gp_scale_coords
 gp_scale_new_coords <- function(gp, coords) {
   coords <- as.matrix(coords)
+  if (!is.numeric(coords) || !all(is.finite(coords))) {
+    stop("`coords.0` must hold finite numeric coordinates; it has missing, ",
+         "infinite or non-numeric values.", call. = FALSE)
+  }
   center <- gp$coord_center
   scale <- gp$coord_scale
   if (is.null(center) || is.null(scale)) return(coords)

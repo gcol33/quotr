@@ -260,3 +260,13 @@ test_that("GP model fits with duplicate coordinates", {
   expect_true(length(sds) > 0 && mean(sds > 1e-10) > 0.9,
               info = "Most parameters should move")
 })
+
+test_that("prediction coordinates with a missing value are refused by name", {
+  gp <- list(coord_center = c(0, 0), coord_scale = c(1, 1))
+  expect_error(gp_scale_new_coords(gp, rbind(c(0.5, NA), c(0.2, 0.3))),
+               "coords.0")
+  expect_error(gp_scale_new_coords(list(), rbind(c(0.5, Inf), c(0.2, 0.3))),
+               "coords.0")
+  expect_equal(gp_scale_new_coords(gp, rbind(c(0.5, 1), c(0.2, 0.3))),
+               rbind(c(0.5, 1), c(0.2, 0.3)))
+})
