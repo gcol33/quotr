@@ -302,3 +302,12 @@ test_that("temporal_ar1 accepts a Beta prior on its correlation", {
   # bare number nothing read.
   expect_error(temporal_ar1(time_var = "year", rho = 0.8), "Beta prior")
 })
+
+test_that("a normal prior needs one finite mean", {
+  expect_error(prior_normal(NA, 1), "mean must be a finite scalar")
+  expect_error(prior_normal(c(0, 1), 1), "mean must be a finite scalar")
+  expect_error(prior_normal(Inf, 1), "mean must be a finite scalar")
+  expect_error(prior_normal("0", 1), "mean must be a finite scalar")
+  expect_equal(prior_normal(-2, 1)$mean, -2)
+  expect_error(prior_pc(1, NA), "alpha")
+})

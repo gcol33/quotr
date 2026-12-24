@@ -181,6 +181,11 @@ new_prior <- function(distribution, ...) {
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value <= 0)
       stop(nm, " must be a finite positive scalar", call. = FALSE)
   }
+  for (nm in setdiff(spec$parameters, spec$positive)) {
+    value <- parameters[[nm]]
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value))
+      stop(nm, " must be a finite scalar", call. = FALSE)
+  }
   if (!is.null(spec$validate)) spec$validate(parameters)
   if (!is.null(spec$derive)) parameters <- c(parameters, spec$derive(parameters))
   structure(c(list(distribution = distribution), parameters), class = "ratiod_prior")
