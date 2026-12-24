@@ -128,6 +128,10 @@ sim_ratiod <- function(n = 100,
                        beta_zi = NULL,
                        beta_oi = NULL) {
 
+  n <- check_count(n, "`n`")
+  n_groups <- check_count(n_groups, "`n_groups`")
+  if (!is.null(n_per_group)) n_per_group <- check_count(n_per_group, "`n_per_group`")
+
   if (!is.null(seed)) set.seed(seed)
 
   spec <- MODEL_TYPES[[get_hmc_model_type(family)]]
@@ -433,6 +437,10 @@ sim_ratiod_sbc <- function(n_sims = 100,
                            priors = NULL,
                            n_groups = 10,
                            seed = NULL) {
+
+  n_sims <- check_count(n_sims, "`n_sims`")
+  n <- check_count(n, "`n`")
+  n_groups <- check_count(n_groups, "`n_groups`")
 
   if (!is.null(seed)) set.seed(seed)
 

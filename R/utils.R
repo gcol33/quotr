@@ -32,6 +32,13 @@ check_scalar <- function(x, label, pred, what) {
   invisible(x)
 }
 
+check_count <- function(x, label) {
+  check_scalar(x, label,
+               function(v) is.numeric(v) && is.finite(v) && v >= 1 && v == round(v),
+               "a single positive whole number")
+  as.integer(x)
+}
+
 check_interval_mass <- function(x, arg) {
   check_scalar(x, paste0("`", arg, "`"),
                function(v) is.numeric(v) && v > 0 && v < 1,

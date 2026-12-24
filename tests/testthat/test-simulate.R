@@ -338,3 +338,28 @@ test_that("a seeded simulation of a family without inflation is unchanged by the
   sim <- sim_ratiod(n = 50, family = ratiod_negbin_negbin(), seed = 3)
   expect_identical(as.numeric(sim$data$y_num), as.numeric(y_num))
 })
+
+test_that("the simulators refuse sizes that are not positive whole numbers", {
+  size <- "must be a single positive whole number"
+  for (bad in list(0, -1, 2.5, NA, Inf, c(5, 10), "5", numeric(0))) {
+    expect_error(sim_ratiod(n = bad), paste("`n`", size), fixed = TRUE)
+    expect_error(sim_ratiod(n = 10, n_groups = bad),
+                 paste("`n_groups`", size), fixed = TRUE)
+    expect_error(sim_ratiod(n_groups = 2, n_per_group = bad),
+                 paste("`n_per_group`", size), fixed = TRUE)
+    expect_error(sim_ratiod_sbc(n_sims = bad),
+                 paste("`n_sims`", size), fixed = TRUE)
+    expect_error(sim_ratiod_sbc(n_sims = 1, n = bad),
+                 paste("`n`", size), fixed = TRUE)
+    expect_error(sim_ratiod_sbc(n_sims = 1, n_groups = bad),
+                 paste("`n_groups`", size), fixed = TRUE)
+    expect_error(prior_predict(a | b ~ 1, ratiod_negbin_negbin(),
+                               data.frame(a = 1:3, b = 1:3), n = bad),
+                 paste("`n`", size), fixed = TRUE)
+  }
+
+  one <- sim_ratiod(n = 1, n_groups = 1, seed = 1)
+  expect_identical(dim(as.data.frame(one)), c(1L, 5L))
+  sims <- sim_ratiod_sbc(n_sims = 1, n = 1, n_groups = 1, seed = 1)
+  expect_output(print(sims), "Observations per sim: 1")
+})

@@ -138,7 +138,7 @@ test_that("prior_predict validates its arguments", {
   expect_error(prior_predict(count | total ~ x, family = ratiod_negbin_negbin(),
                              data = list(x = 1)), "data frame")
   expect_error(prior_predict(count | total ~ x, family = ratiod_negbin_negbin(),
-                             data = df, n = 0), "positive integer")
+                             data = df, n = 0), "positive whole number")
   expect_error(prior_predict(count | total ~ x, family = ratiod_negbin_negbin(),
                              data = df, priors = list(beta = 1)),
                "ratiod_priors")

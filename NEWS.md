@@ -8,6 +8,10 @@
 * `summary(fit, probs = )` and `confint(fit, level = )` refuse anything but
   one probability between 0 and 1. `summary(fit, probs = c(0.5, 0.9))` printed
   the 25% and the 50% quantile as the bounds of the interval.
+* `sim_ratiod()`, `sim_ratiod_sbc()` and `prior_predict()` refuse a size
+  (`n`, `n_groups`, `n_per_group`, `n_sims`) that is not one positive whole
+  number. Zero ended in an array error or an object that did not print, and
+  a fraction was truncated.
 * `fitted()`, `predict()`, `ratio(summary = TRUE)` and the `summary()` of
   temporal, TVC and SVC posteriors return one quantile column when `probs`
   holds a single probability. They returned one column per observation, each

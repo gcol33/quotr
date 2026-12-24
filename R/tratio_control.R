@@ -11,11 +11,7 @@
   check_scalar(x, paste0("control$", nm), pred, what)
 }
 
-.tratio_count <- function(x, nm) {
-  .tratio_scalar(x, nm, function(v) is.numeric(v) && v >= 1 && v == round(v),
-                 "a single positive whole number")
-  as.integer(x)
-}
+.tratio_count <- function(x, nm) check_count(x, paste0("control$", nm))
 
 .tratio_nonneg_int <- function(x, nm) {
   .tratio_scalar(x, nm, function(v) is.numeric(v) && v >= 0 && v == round(v),

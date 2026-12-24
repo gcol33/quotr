@@ -264,10 +264,7 @@ prior_predict <- function(formula, family, data, priors = NULL, n = 100) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame", call. = FALSE)
   }
-  n <- as.integer(n)
-  if (length(n) != 1L || is.na(n) || n < 1L) {
-    stop("`n` must be a single positive integer", call. = FALSE)
-  }
+  n <- check_count(n, "`n`")
   if (!is.null(priors) && !inherits(priors, "ratiod_priors")) {
     stop("`priors` must be a ratiod_priors object (see ratiod_priors())",
          call. = FALSE)
