@@ -461,3 +461,23 @@ test_that("compute_predictions_hmc works with link scale", {
   # Link scale ratio should be log(num) - log(denom)
   expect_true(any(result$ratio < 0) || any(result$ratio > 0))
 })
+
+test_that("the summary table keeps the parameters in draw order", {
+  skip_on_cran()
+  set.seed(1)
+  n <- 80
+  df <- data.frame(
+    count = rpois(n, 20),
+    effort = rgamma(n, 10, 1),
+    f = factor(sample(letters[1:11], n, replace = TRUE))
+  )
+  fit <- tratio(count | effort ~ f, data = df, family = ratiod_poisson_gamma(),
+                control = list(iter = 100, chains = 1, seed = 1))
+  tab <- coef(summary(fit))
+  variables <- colnames(fit$draws)
+  expect_identical(tab$parameter, variables[variables %in% tab$parameter])
+  expect_identical(tab$parameter[1:11], sprintf("beta_num[%d]", 1:11))
+  expect_identical(tab$term[1:11], paste0("num:", colnames(fit$formula$numerator$X)))
+  diag <- diagnostics(fit)
+  expect_equal(tab$rhat, diag$rhat[match(tab$parameter, diag$parameter)])
+})

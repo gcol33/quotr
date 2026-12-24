@@ -358,6 +358,9 @@ tratio <- function(formula,
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame", call. = FALSE)
   }
+  if (nrow(data) == 0L) {
+    stop("`data` has no rows", call. = FALSE)
+  }
   if (!inherits(family, "ratiod_family")) {
     stop(
       "`family` must be a ratiod_family object.\n",
@@ -387,6 +390,7 @@ tratio <- function(formula,
   # Every backend reads its responses off this object, so the family's
   # requirements on them are checked here rather than once per backend.
   validate_ratio_responses(formula_spec, family)
+  validate_complete_inputs(formula_spec, family)
 
   # Set default priors
   if (is.null(priors)) {
@@ -682,8 +686,9 @@ summary.ratiod_fit <- function(object, probs = 0.95, ...) {
       error = function(e) NULL
     )
     if (!is.null(diag)) {
-      summ <- merge(summ, diag[, c("parameter", "rhat", "ess_bulk")],
-                    by = "parameter", all.x = TRUE)
+      at <- match(summ$parameter, diag$parameter)
+      summ$rhat <- diag$rhat[at]
+      summ$ess_bulk <- diag$ess_bulk[at]
     }
   }
 
