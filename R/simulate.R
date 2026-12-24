@@ -4,18 +4,19 @@ NULL
 #' Simulate Data from Ratio Models
 #'
 #' @description
-#' Generate simulated datasets from prior or posterior predictive distributions.
-#' Useful for prior predictive checks, simulation-based calibration, and
-#' understanding model behavior.
+#' Generate a dataset from a ratio model with known parameters: one covariate
+#' effect per process and a group effect shared by both. Useful for parameter
+#' recovery and simulation-based calibration. [prior_predict()] simulates from
+#' the prior on the design any model formula gives.
 #'
 #' @param n Number of observations to simulate.
 #' @param family A tulpaRatio family object specifying the distributions.
-#' @param formula Optional formula for generating covariates and structure.
-#'   If NULL, generates intercept-only data.
-#' @param beta_num Numeric vector of true numerator coefficients.
-#'   If NULL, drawn from prior.
-#' @param beta_denom Numeric vector of true denominator coefficients.
-#'   If NULL, drawn from prior.
+#' @param beta_num True numerator coefficients: the intercept and the effect
+#'   of `x1`, on the link scale. If NULL, `c(0, 0.5)` for a binomial or
+#'   beta-binomial numerator and `c(2, 0.3)` otherwise.
+#' @param beta_denom True denominator coefficients, in the same order. If
+#'   NULL, `c(1.5, 0.2)`. Families whose denominator is a trial count or a
+#'   known exposure have none.
 #' @param sigma_re Standard deviation of random effects. Default 0.5.
 #' @param phi_num Numerator dispersion: negative-binomial size, gamma shape,
 #'   beta-binomial precision, or lognormal log-scale SD. Default 5.
@@ -29,7 +30,6 @@ NULL
 #'   formula is `NULL`). If NULL, the intercept is set for 20% structural
 #'   zeros (a hurdle family: 80% positive counts) and 10% structural ones,
 #'   and every other coefficient is 0.
-#' @param spatial Optional spatial structure specification.
 #' @param seed Random seed for reproducibility.
 #'
 #' @return An object of class `ratiod_simdata`. `as.data.frame()` returns the
@@ -40,7 +40,9 @@ NULL
 #'   `true_params$beta_oi`.
 #'
 #' @details
-#' The simulation generates data according to the ratio model structure:
+#' `x1` is standard normal and `x2` a fair coin flip; `X` holds the intercept
+#' and `x1`, and `x2` enters only through an inflation formula that names it.
+#' `re` is the group effect. The responses follow the family:
 #'
 #' For **negbin_negbin**:
 #' - `y_num ~ NegBin(mu_num, phi_num)`
@@ -115,7 +117,6 @@ NULL
 #' @export
 sim_ratiod <- function(n = 100,
                        family = ratiod_negbin_negbin(),
-                       formula = NULL,
                        beta_num = NULL,
                        beta_denom = NULL,
                        sigma_re = 0.5,
@@ -123,7 +124,6 @@ sim_ratiod <- function(n = 100,
                        phi_denom = 5,
                        n_groups = 10,
                        n_per_group = NULL,
-                       spatial = NULL,
                        seed = NULL,
                        beta_zi = NULL,
                        beta_oi = NULL) {

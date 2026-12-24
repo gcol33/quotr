@@ -12,6 +12,10 @@
   (`n`, `n_groups`, `n_per_group`, `n_sims`) that is not one positive whole
   number. Zero ended in an array error or an object that did not print, and
   a fraction was truncated.
+* `sim_ratiod()` has no `formula` or `spatial` argument. Neither was read:
+  the data always came from an intercept, `x1` and a shared group effect,
+  whatever was passed. `prior_predict()` simulates on the design of a model
+  formula.
 * `fitted()`, `predict()`, `ratio(summary = TRUE)` and the `summary()` of
   temporal, TVC and SVC posteriors return one quantile column when `probs`
   holds a single probability. They returned one column per observation, each

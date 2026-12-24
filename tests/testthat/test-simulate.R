@@ -363,3 +363,11 @@ test_that("the simulators refuse sizes that are not positive whole numbers", {
   sims <- sim_ratiod_sbc(n_sims = 1, n = 1, n_groups = 1, seed = 1)
   expect_output(print(sims), "Observations per sim: 1")
 })
+
+test_that("every argument of the simulators is used", {
+  for (f in list(sim_ratiod, sim_ratiod_sbc)) {
+    expect_identical(setdiff(names(formals(f)), all.vars(body(f))), character(0))
+  }
+  expect_error(sim_ratiod(n = 10, formula = ~ x1), "unused argument")
+  expect_error(sim_ratiod(n = 10, spatial = NULL), "unused argument")
+})
