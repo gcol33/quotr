@@ -230,7 +230,9 @@ test_that("sim_ratiod works with random effects", {
 test_that("a family without a denominator process reports no denominator coefficients", {
   for (family in list(ratiod_binomial(), ratiod_beta_binomial(),
                       ratiod_poisson(), ratiod_negbin())) {
-    sim <- sim_ratiod(n = 20, family = family, beta_denom = c(1, 1), seed = 1)
+    expect_error(sim_ratiod(n = 20, family = family, beta_denom = c(1, 1)),
+                 "`beta_denom` belongs to a family with a denominator process")
+    sim <- sim_ratiod(n = 20, family = family, seed = 1)
     expect_null(sim$true_params$beta_denom)
     expect_named(coef(sim), c("num:(Intercept)", "num:x1"))
 

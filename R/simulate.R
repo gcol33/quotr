@@ -16,7 +16,7 @@ NULL
 #'   beta-binomial numerator and `c(2, 0.3)` otherwise.
 #' @param beta_denom True denominator coefficients, in the same order. If
 #'   NULL, `c(1.5, 0.2)`. Families whose denominator is a trial count or a
-#'   known exposure have none.
+#'   known exposure have none, and a value given for one is an error.
 #' @param sigma_re Standard deviation of random effects. Default 0.5.
 #' @param phi_num Numerator dispersion: negative-binomial size, gamma shape,
 #'   beta-binomial precision, or lognormal log-scale SD. Default 5.
@@ -169,8 +169,13 @@ sim_ratiod <- function(n = 100,
 
   # Trial counts and a known exposure are data: those families have no
   # denominator process, so no denominator coefficients
-  if (probability || denom_dist == "fixed") {
-    beta_denom <- NULL
+  if (denom_dist == "fixed") {
+    if (!is.null(beta_denom)) {
+      stop("`beta_denom` belongs to a family with a denominator process; the ",
+           "denominator of ", family$name, " is ",
+           if (probability) "a trial count" else "a known exposure", ".",
+           call. = FALSE)
+    }
   } else if (is.null(beta_denom)) {
     beta_denom <- c(1.5, 0.2)  # log scale
   }
@@ -462,7 +467,7 @@ sim_ratiod_sbc <- function(n_sims = 100,
   for (i in seq_len(n_sims)) {
     # Draw parameters from the priors the fit uses
     beta_num <- pp_draw_prior(priors$beta, 2)
-    beta_denom <- pp_draw_prior(priors$beta, 2)
+    beta_denom <- if (denom_dist != "fixed") pp_draw_prior(priors$beta, 2)
     sigma_re <- pp_draw_prior(priors$sigma, 1)
 
     phi_num <- if (pp_has_dispersion(num_dist)) pp_draw_prior(priors$phi, 1) else NA_real_

@@ -44,8 +44,9 @@ test_that("simulation moments and dispersions match each arm's exact distributio
     beta_num <- if (probability) qlogis(mu_num) else log(mu_num)
     phi_num <- if (num_dist == "lognormal") 1.2 else 2.5
     phi_denom <- if (family$denominator$distribution == "lognormal") .8 else 3
+    beta_denom <- if (family$denominator$distribution != "fixed") c(log(10), 0)
     sim <- sim_ratiod(n, family, beta_num = c(beta_num, 0),
-                      beta_denom = c(log(10), 0), sigma_re = 0,
+                      beta_denom = beta_denom, sigma_re = 0,
                       phi_num = phi_num, phi_denom = phi_denom, seed = 182)
     expect_identical(sim$true_params$phi_num, phi_num)
     expect_identical(sim$true_params$phi_denom, phi_denom)

@@ -2,6 +2,9 @@
 
 * `summary()` and `plot()` of an `svc()` or `tvc()` posterior work with a
   single location, time point or draw; they stopped on the dimensions.
+* `sim_ratiod()` stops when `beta_denom` is given for a family whose
+  denominator is a trial count or a known exposure. The value was dropped
+  without a message.
 * `ratio(by = )` puts the observations with a missing value of the grouping
   variable in a group of their own, `NA`. Its draws were `NaN`, and
   `summary()` stopped on them.

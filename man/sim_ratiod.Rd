@@ -39,7 +39,7 @@ beta-binomial numerator and \code{c(2, 0.3)} otherwise.}
 
 \item{beta_denom}{True denominator coefficients, in the same order. If
 NULL, \code{c(1.5, 0.2)}. Families whose denominator is a trial count or a
-known exposure have none.}
+known exposure have none, and a value given for one is an error.}
 
 \item{sigma_re}{Standard deviation of random effects. Default 0.5.}
 
