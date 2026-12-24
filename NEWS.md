@@ -28,6 +28,35 @@
   a singular neighbour block.
 * `prior_normal()` refuses a mean that is missing, infinite or not a single
   number.
+* `sim_ratiod()`, `sim_ratiod_sbc()` and `prior_predict()` simulate the
+  zero-inflated, hurdle, one-inflated and zero-and-one-inflated families;
+  they stopped with "Cannot simulate from family arm". `sim_ratiod()` takes
+  the inflation coefficients as `beta_zi` and `beta_oi`, on the design the
+  family's `zi_formula` and `oi_formula` give.
+* `ratiod_priors(zi = )` sets the prior on the coefficients of an inflation
+  probability. The samplers take `prior_normal(0, sd)`; the default is the
+  Normal(0, 10) they used before, and `prior_predict()` and
+  `sim_ratiod_sbc()` draw the coefficients from it.
+* Formulas are read off their parse tree:
+    * a backticked response, predictor or grouping variable (`` `my count` ``)
+      is the column it names; the response was reported as not found;
+    * `(1 | a/b:c)` groups by `a` and `a:b:c`, as R's formula algebra
+      expands it; it added a third term `a:b`;
+    * a `|` inside another call, as in `I(a | b)`, is no longer taken for a
+      random-effect term, and a variable named `offset` is not an `offset()`;
+    * an unparenthesised bar term (`y | n ~ x + 1 | g`), a grouping
+      expression other than names joined by `:` and `/`, and a response that
+      is an expression (`log(y)`) are refused with a message that names them;
+    * a variable that is not a column of `data` is looked up in the
+      environment of the formula.
+* A two-sided `formula_num` or `formula_denom` next to the combined
+  `num | denom ~ x` syntax adds its terms when its response is that process's
+  response, and is refused when it names another variable. It was ignored
+  without a message.
+* `predict()` rebuilds random slopes on new data with the basis of the fit.
+  A slope written with `poly()`, `scale()` or a spline was expanded again on
+  the new data, which gave it another basis than the one its coefficients
+  were estimated on.
 * Kriging a GP field onto a location that coincides with a training location
   returns the field's own draw there. The jittered neighbour solve moved the
   value by up to about 0.1% on a 25-location fit, more as the range grows.
