@@ -414,3 +414,12 @@ test_that("observations with a missing group form a group of their own", {
   grouped <- ratio(fit, by = "site")
   expect_equal(grouped$draws[, "ratio[NA]"], fit$ratio_draws[, 1])
 })
+
+test_that("ratio_contrast names a grouping variable without two levels", {
+  fit <- make_mock_ratio_fit()
+  fit$data$region <- factor("north", levels = c("north", "south"))
+  expect_error(ratio_contrast(fit, ~ region),
+               "at least two levels; `region` has one \\('north'\\)")
+  fit$data$region <- NA
+  expect_error(ratio_contrast(fit, ~ region), "`region` has none")
+})

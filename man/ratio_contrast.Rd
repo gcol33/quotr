@@ -43,6 +43,10 @@ fixed. \code{type = "difference"} reports the difference of the two log means,
 a log ratio; \code{type = "ratio"} its exponential, the ratio of the geometric
 means. \code{prob_positive} is the posterior probability that the level's ratio
 exceeds the reference's, the same under either type.
+
+Observations with a missing value of the grouping variable enter no level.
+A variable with fewer than two observed levels has no contrast and is an
+error.
 }
 \examples{
 \donttest{

@@ -3,6 +3,8 @@
 * `ratio(by = )` puts the observations with a missing value of the grouping
   variable in a group of their own, `NA`. Its draws were `NaN`, and
   `summary()` stopped on them.
+* `ratio_contrast()` names a grouping variable with fewer than two observed
+  levels; it stopped with "attempt to set an attribute on NULL".
 * `fitted()`, `predict()`, `ratio(summary = TRUE)` and the `summary()` of
   temporal, TVC and SVC posteriors return one quantile column when `probs`
   holds a single probability. They returned one column per observation, each

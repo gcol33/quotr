@@ -256,6 +256,10 @@ print.ratiod_ratio_summary <- function(x, n = 10, ...) {
 #' means. `prob_positive` is the posterior probability that the level's ratio
 #' exceeds the reference's, the same under either type.
 #'
+#' Observations with a missing value of the grouping variable enter no level.
+#' A variable with fewer than two observed levels has no contrast and is an
+#' error.
+#'
 #' @param object A `ratiod_fit` object
 #' @param contrast A formula specifying the contrast, e.g., `~ treatment`
 #' @param type Type of contrast: "difference" (default) or "ratio"
@@ -328,6 +332,13 @@ ratio_contrast <- function(object, contrast, type = c("difference", "ratio"),
                  contrast_var, class(group)[1]), call. = FALSE)
   }
   levels <- if (is.factor(group)) levels(droplevels(group)) else sort(unique(group))
+  if (length(levels) < 2L) {
+    stop(sprintf(paste0("A contrast compares at least two levels; `%s` has %s ",
+                        "in the data of the fit."),
+                 contrast_var,
+                 if (length(levels)) sprintf("one ('%s')", levels) else "none"),
+         call. = FALSE)
+  }
   if (is.null(ref)) {
     ref <- levels[1]
   }
