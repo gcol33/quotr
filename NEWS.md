@@ -53,6 +53,11 @@
   `num | denom ~ x` syntax adds its terms when its response is that process's
   response, and is refused when it names another variable. It was ignored
   without a message.
+* A factor random slope next to a random intercept, `(f | g)` or
+  `(1 + f | g)`, takes the factor's contrast columns, as lme4 does: an
+  intercept and one column per level after the first. It took one indicator
+  per level on top of the intercept, one column more than the term's
+  dimension. `(0 + f | g)` keeps one indicator per level.
 * `predict()` rebuilds random slopes on new data with the basis of the fit.
   A slope written with `poly()`, `scale()` or a spline was expanded again on
   the new data, which gave it another basis than the one its coefficients

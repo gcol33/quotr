@@ -31,12 +31,16 @@ Expands the left-hand side of a bar term with R's formula machinery:
 \item Interactions: \code{x*z} expands to \code{x + z + x:z}
 \item Polynomials: \code{poly(x, 2)} creates 2 columns
 \item Inline transforms: \code{I(x^2)} evaluates the transformation
-\item Factors: one indicator column per level
+\item Factors: contrast columns next to a random intercept, one indicator
+column per level without one
 }
 
 The intercept follows the lme4 convention, present unless removed:
 \code{(x | g)} and \code{(1 + x | g)} have one, \code{(0 + x | g)}, \code{(-1 + x | g)} and
-\code{(x - 1 | g)} have none. Every row of \code{data} is kept, a missing covariate
-included, so the slopes stay aligned with the rows.
+\code{(x - 1 | g)} have none. The slope columns are those of the model matrix of
+the left-hand side without its intercept column, so \code{(f | g)} with a
+three-level factor \code{f} has an intercept and two contrasts, and
+\code{(0 + f | g)} has three indicators. Every row of \code{data} is kept, a missing
+covariate included, so the slopes stay aligned with the rows.
 }
 \keyword{internal}

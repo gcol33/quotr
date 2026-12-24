@@ -42,7 +42,7 @@ ratiod_formula <- function(formula,
                           data) {
 
   parsed <- parse_main_formula(formula, data)
-  env <- environment(formula)
+  env <- environment(formula) %||% parent.frame()
 
   if (parsed$type == "combined") {
     num_formula <- build_process_formula(parsed$num_var, parsed$rhs,
@@ -410,7 +410,7 @@ random_effect_terms <- function(e) {
 #'   - `slope_vars`: Character vector of slope column names (NULL if none)
 #'   - `slope_vars_clean`: Cleaned slope names for parameter output
 #'   - `slope_matrix`: Matrix of slope values (n_obs x n_slopes) if slopes present
-#'   - `slope_design`: What `design_matrix_newdata()` rebuilds the slope
+#'   - `slope_design`: What `slope_matrix_newdata()` rebuilds the slope
 #'     columns from on new data
 #'   - `correlated`: Whether slopes are correlated with intercept (TRUE for `|`, FALSE for `||`)
 #'   - `original`: The term as written
@@ -501,12 +501,16 @@ is_grouping_expression <- function(e) {
 #' - Interactions: `x*z` expands to `x + z + x:z`
 #' - Polynomials: `poly(x, 2)` creates 2 columns
 #' - Inline transforms: `I(x^2)` evaluates the transformation
-#' - Factors: one indicator column per level
+#' - Factors: contrast columns next to a random intercept, one indicator
+#'   column per level without one
 #'
 #' The intercept follows the lme4 convention, present unless removed:
 #' `(x | g)` and `(1 + x | g)` have one, `(0 + x | g)`, `(-1 + x | g)` and
-#' `(x - 1 | g)` have none. Every row of `data` is kept, a missing covariate
-#' included, so the slopes stay aligned with the rows.
+#' `(x - 1 | g)` have none. The slope columns are those of the model matrix of
+#' the left-hand side without its intercept column, so `(f | g)` with a
+#' three-level factor `f` has an intercept and two contrasts, and
+#' `(0 + f | g)` has three indicators. Every row of `data` is kept, a missing
+#' covariate included, so the slopes stay aligned with the rows.
 #'
 #' @param lhs Left-hand side of the bar, a language object
 #' @param data Data frame containing the variables
@@ -528,22 +532,41 @@ random_slope_design <- function(lhs, data, env = parent.frame()) {
                 slope_vars_clean = NULL, slope_matrix = NULL, design = NULL))
   }
 
-  slope_formula <- new_formula(NULL, call("-", call("(", lhs), 1), env)
   mm <- tryCatch(
-    build_model_matrix(slope_formula, data),
+    build_model_matrix(new_formula(NULL, lhs, env), data),
     error = function(e) {
       stop(sprintf("Failed to expand random slope terms '%s': %s",
                    deparse1(lhs), conditionMessage(e)), call. = FALSE)
     }
   )
+  slope_matrix <- drop_intercept_column(mm$X)
 
   list(
     has_intercept = has_intercept,
-    slope_vars = colnames(mm$X),
-    slope_vars_clean = clean_slope_names(colnames(mm$X)),
-    slope_matrix = mm$X,
+    slope_vars = colnames(slope_matrix),
+    slope_vars_clean = clean_slope_names(colnames(slope_matrix)),
+    slope_matrix = slope_matrix,
     design = mm$design
   )
+}
+
+#' A model matrix without its intercept column
+#'
+#' @param X Model matrix.
+#' @return `X` without the column named `(Intercept)`.
+#' @keywords internal
+drop_intercept_column <- function(X) {
+  X[, colnames(X) != "(Intercept)", drop = FALSE]
+}
+
+#' Random-slope matrix for new data
+#'
+#' @param design The `design` list `random_slope_design()` recorded.
+#' @param newdata Data frame holding the slope variables.
+#' @return Slope matrix with the training column layout.
+#' @keywords internal
+slope_matrix_newdata <- function(design, newdata) {
+  drop_intercept_column(design_matrix_newdata(design, newdata))
 }
 
 #' Clean up slope variable names for output

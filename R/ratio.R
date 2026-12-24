@@ -868,7 +868,7 @@ prediction_re_design <- function(object, newdata, include_re, allow_new_levels) 
              term$original, "'); refit the model to predict on new data.",
              call. = FALSE)
       }
-      slope_matrices[[t]] <- design_matrix_newdata(term$slope_design, newdata)
+      slope_matrices[[t]] <- slope_matrix_newdata(term$slope_design, newdata)
     }
   }
 

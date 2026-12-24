@@ -172,13 +172,19 @@ test_that("random_slope_design handles edge cases", {
   expect_equal(result$slope_vars, "x")
   expect_equal(ncol(result$slope_matrix), 1)
 
-  # Factor variable: one indicator column per level, with or without the
-  # random intercept
-  for (lhs in list(quote(f), quote(0 + f))) {
+  # Factor variable: contrasts next to the random intercept, one indicator
+  # per level without it
+  for (lhs in list(quote(f), quote(1 + f))) {
     result <- tulpaRatio:::random_slope_design(lhs, df)
-    expect_equal(result$slope_vars, c("fa", "fb", "fc"))
-    expect_equal(unname(rowSums(result$slope_matrix)), rep(1, n))
+    expect_true(result$has_intercept)
+    expect_equal(result$slope_vars, c("fb", "fc"))
+    expect_equal(unname(result$slope_matrix),
+                 unname(model.matrix(~ f, df)[, -1]))
   }
+  result <- tulpaRatio:::random_slope_design(quote(0 + f), df)
+  expect_false(result$has_intercept)
+  expect_equal(result$slope_vars, c("fa", "fb", "fc"))
+  expect_equal(unname(rowSums(result$slope_matrix)), rep(1, n))
 
   expect_error(tulpaRatio:::random_slope_design(quote(1 + absent), df),
                "Failed to expand random slope terms '1 \\+ absent'")

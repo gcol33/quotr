@@ -23,7 +23,7 @@ List of random effect specifications, each containing:
 \item \code{slope_vars}: Character vector of slope column names (NULL if none)
 \item \code{slope_vars_clean}: Cleaned slope names for parameter output
 \item \code{slope_matrix}: Matrix of slope values (n_obs x n_slopes) if slopes present
-\item \code{slope_design}: What \code{design_matrix_newdata()} rebuilds the slope
+\item \code{slope_design}: What \code{slope_matrix_newdata()} rebuilds the slope
 columns from on new data
 \item \code{correlated}: Whether slopes are correlated with intercept (TRUE for \code{|}, FALSE for \code{||})
 \item \code{original}: The term as written

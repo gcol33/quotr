@@ -483,7 +483,8 @@ test_that("random slopes are rebuilt on new data with the training basis", {
                  count | total ~ x + (1 + scale(x) | site),
                  count | total ~ x + (0 + x + I(x + z) | site),
                  count | total ~ x + (1 + x * z || site),
-                 count | total ~ x + (0 + b | site))) {
+                 count | total ~ x + (0 + b | site),
+                 count | total ~ x + (1 + c | site))) {
     object <- list(formula = ratiod_formula(f, data = df), data = df)
     term <- object$formula$numerator$random_effects[[1]]
     design <- tulpaRatio:::prediction_re_design(object, df[rows, ], TRUE, FALSE)
@@ -518,4 +519,12 @@ test_that("predict() on training rows equals fitted() under a poly() random slop
   p <- predict(fit, newdata = df[rows, ], component = "ratio",
                summary = FALSE)$ratio
   expect_equal(unname(p), unname(f[, rows, drop = FALSE]))
+})
+
+test_that("a formula without an environment is read in the caller's", {
+  df <- parser_data()
+  f <- count | total ~ x + (1 | site)
+  environment(f) <- NULL
+  parsed <- ratiod_formula(f, data = df)
+  expect_identical(colnames(parsed$numerator$X), c("(Intercept)", "x"))
 })
